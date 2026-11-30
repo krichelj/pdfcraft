@@ -7,6 +7,7 @@ mod corpus;
 mod demo_pdf;
 mod fork_notes;
 mod fork_version;
+mod fork_workflows;
 mod fuzz;
 mod gates;
 mod layers;
@@ -29,6 +30,11 @@ const COMMANDS: &[(&str, &str, Command)] = &[
         "fork-notes",
         "Release notes every fork release must carry: generate <version> | check <version> | pending (docs/fork/releases/)",
         fork_notes::run,
+    ),
+    (
+        "fork-workflows",
+        "Convert upstream's workflows to run on the fork's own runners (--upstream <ref>; docs/fork/upstream-workflows.md)",
+        fork_workflows::run,
     ),
     ("layers", "Enforce the crate dependency layering (plan/architecture.md §3)", gates::layers),
     ("pdf-deps", "Check the pinned shared PDF reader, its backend and the local inspector", |_| {
