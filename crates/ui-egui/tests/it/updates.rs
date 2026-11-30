@@ -5,6 +5,15 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use pdfcraft_ui_egui::PdfCraftApp;
+use pdfcraft_ui_egui::settings::import_json;
+
+use crate::support::AppHarness as _;
+
+/// An app on the default host, its update check left to the fork's own source (set by each test).
+fn new_app() -> PdfCraftApp {
+    let host = Arc::new(craft::host::Host::builder(crate::control::info()).build());
+    PdfCraftApp::with_host(host, crate::control::services_asking(None))
+}
 use pdfcraft_ui_egui::updates::{Install, Latest, Release, SYNC_WORKFLOW_PAGE, SyncTrigger, UpdateInstaller, UpdateSource, is_newer};
 
 fn fork(v: &str) -> Release {
@@ -22,9 +31,10 @@ fn source(answer: Result<&str, &str>) -> UpdateSource {
 }
 
 fn harness(answer: Result<&str, &str>) -> Harness<'static, PdfCraftApp> {
-    Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+    Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = new_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
         app.update_source = Some(source(answer));
         app
     })
@@ -71,7 +81,7 @@ fn versions_compare_by_number() {
 #[test]
 fn a_newer_release_is_offered_for_download() {
     let mut h = harness(Ok("v99.0.0"));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("PdfCraft 99.0.0 is available");
     h.get_by_label("Download");
@@ -83,13 +93,13 @@ fn a_newer_release_is_offered_for_download() {
 #[test]
 fn an_up_to_date_or_failed_check_says_so() {
     let mut h = harness(Ok(concat!("v", env!("CARGO_PKG_VERSION"))));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("is up to date");
     assert!(h.query_by_label("Download").is_none());
 
     let mut h = harness(Err("couldn't reach GitHub"));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("Couldn't check for updates: couldn't reach GitHub");
 }
@@ -100,11 +110,12 @@ fn nothing_is_asked_until_the_user_checks() {
     // `check_for_updates_quietly`, and otherwise only the command asks.
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = calls.clone();
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = new_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
         // Settings from a build that had the startup option are ignored.
-        app.restore(r#"{"check_updates_at_start": true}"#);
+        app.apply_settings(&import_json(r#"{"check_updates_at_start": true}"#).0);
         let counted = counted.clone();
         app.update_source = Some(Arc::new(move || {
             counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -115,7 +126,7 @@ fn nothing_is_asked_until_the_user_checks() {
     settle(&mut h);
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert!(h.query_by_label_contains("is available").is_none());
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     h.get_by_label_contains("PdfCraft 99.0.0 is available");
@@ -126,10 +137,11 @@ fn nothing_is_asked_until_the_user_checks() {
 fn started_with(settings: &'static str) -> (Harness<'static, PdfCraftApp>, Arc<std::sync::atomic::AtomicUsize>) {
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = calls.clone();
-    let h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.restore(settings);
+    let h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = new_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
+        app.apply_settings(&import_json(settings).0);
         let counted = counted.clone();
         app.update_source = Some(Arc::new(move || {
             counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -154,7 +166,7 @@ fn run_until_asked(h: &mut Harness<'static, PdfCraftApp>, calls: &std::sync::ato
 #[test]
 fn the_preference_keeps_the_check_at_start_from_reaching_the_network() {
     use std::sync::atomic::Ordering::SeqCst;
-    assert!(PdfCraftApp::new().update_check_at_start, "on by default");
+    assert!(new_app().update_check_at_start, "on by default");
 
     // The same start with the preference left on does ask, so a count of none below means
     // the preference held the check back and not that it hadn't run yet.
@@ -166,12 +178,12 @@ fn the_preference_keeps_the_check_at_start_from_reaching_the_network() {
     run_until_asked(&mut h, &calls, std::time::Duration::from_millis(500));
     assert_eq!(calls.load(SeqCst), 0, "nothing is asked at start");
 
-    let mut restarted = PdfCraftApp::new();
-    restarted.restore(&h.state().persist());
+    let mut restarted = new_app();
+    restarted.apply_settings(&h.state().settings_snapshot());
     assert!(!restarted.update_check_at_start, "the choice is kept");
 
     // Help ▸ Check for updates still asks.
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     assert_eq!(calls.load(SeqCst), 1);
     h.get_by_label_contains("PdfCraft 99.0.0 is available");
@@ -183,7 +195,7 @@ fn turning_the_check_at_start_on_waits_for_the_next_start() {
     use std::sync::atomic::Ordering::SeqCst;
     let (mut h, calls) = started_with(r#"{"update_check_at_start": false}"#);
     h.run_steps(3);
-    h.state_mut().set_option("update_check_at_start", "true").unwrap();
+    h.state_mut().set_option(&egui::Context::default(), "update_check_at_start", "true").unwrap();
     run_until_asked(&mut h, &calls, std::time::Duration::from_millis(500));
     assert_eq!(calls.load(SeqCst), 0, "nothing is asked this session");
 }
@@ -191,21 +203,21 @@ fn turning_the_check_at_start_on_waits_for_the_next_start() {
 #[test]
 fn preferences_turn_the_check_at_start_off() {
     let (mut h, _calls) = started_with(r#"{"update_check_at_start": true}"#);
-    h.state_mut().execute("app.preferences");
+    h.execute("app.preferences");
     h.run_steps(3);
     h.get_by_label("Check for updates when PdfCraft starts").click();
     h.run_steps(3);
     assert!(!h.state().update_check_at_start);
     // The control channel's option, as an agent sets it.
-    h.state_mut().set_option("update_check_at_start", "true").unwrap();
+    h.state_mut().set_option(&egui::Context::default(), "update_check_at_start", "true").unwrap();
     assert!(h.state().update_check_at_start);
-    assert!(h.state_mut().set_option("update_check_at_start", "maybe").is_err());
+    assert!(h.state_mut().set_option(&egui::Context::default(), "update_check_at_start", "maybe").is_err());
 }
 
 #[test]
 fn settings_from_the_old_opt_in_leave_the_check_at_start_on() {
-    let mut app = PdfCraftApp::new();
-    app.restore(r#"{"check_updates_at_start": false}"#);
+    let mut app = new_app();
+    app.apply_settings(&import_json(r#"{"check_updates_at_start": false}"#).0);
     assert!(app.update_check_at_start, "a key of the removed option decides nothing");
 }
 
@@ -222,9 +234,10 @@ fn installer(answer: Result<(), &str>) -> (UpdateInstaller, Arc<std::sync::Mutex
 }
 
 fn harness_with(answer: Result<&str, &str>, install: Option<UpdateInstaller>) -> Harness<'static, PdfCraftApp> {
-    Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+    Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = new_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
         app.update_source = Some(source(answer));
         app.update_installer = install;
         app
@@ -239,7 +252,7 @@ fn closing(h: &Harness<'static, PdfCraftApp>) -> bool {
 fn a_newer_release_is_installed_and_the_app_quits_to_relaunch() {
     let (install, asked) = installer(Ok(()));
     let mut h = harness_with(Ok("v99.0.0"), Some(install));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("PdfCraft 99.0.0 is available");
     assert!(h.query_by_label("Download").is_none(), "an installable update isn't sent to the browser");
@@ -259,7 +272,7 @@ fn a_newer_release_is_installed_and_the_app_quits_to_relaunch() {
 fn an_installer_that_cannot_start_says_why_and_the_app_stays() {
     let (install, asked) = installer(Err("couldn't open the log"));
     let mut h = harness_with(Ok("v99.0.0"), Some(install));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label("Install and relaunch").click();
     h.step();
@@ -277,15 +290,16 @@ fn no_second_installer_is_offered_while_one_runs() {
     // Merge and update's installer is waiting for its release (it holds the installers' lock):
     // the fork's release appearing must not start Install and relaunch beside it.
     let (install, asked) = installer(Ok(()));
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = new_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
         app.update_source = Some(source(Ok("v99.0.0")));
         app.update_installer = Some(install);
         app.installer_busy = Some(Arc::new(|| true));
         app
     });
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("PdfCraft 99.0.0 is available");
     h.get_by_label_contains("Another update is already in progress or waiting for its release");
@@ -293,7 +307,7 @@ fn no_second_installer_is_offered_while_one_runs() {
     assert!(asked.lock().unwrap().is_empty());
     // Once nothing runs, the next check offers the install again.
     h.state_mut().installer_busy = Some(Arc::new(|| false));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label("Install and relaunch");
 }
@@ -302,7 +316,7 @@ fn no_second_installer_is_offered_while_one_runs() {
 fn an_up_to_date_app_offers_nothing_to_install() {
     let (install, asked) = installer(Ok(()));
     let mut h = harness_with(Ok(concat!("v", env!("CARGO_PKG_VERSION"))), Some(install));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("is up to date");
     assert!(h.query_by_label("Install and relaunch").is_none());
@@ -326,9 +340,10 @@ fn the_launch_check_is_silent_unless_a_newer_release_exists() {
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = calls.clone();
         let latest = latest.to_string();
-        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-            let mut app = PdfCraftApp::new();
-            app.set_option("language", "en").unwrap();
+        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+            crate::support::install_runtime(&cc.egui_ctx);
+            let mut app = new_app();
+            app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.update_source = Some(Arc::new(move || {
                 let r = Ok(Latest { fork: Some(fork(&latest)), upstream: None });
                 counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -364,9 +379,10 @@ fn trigger(answer: Result<(), &str>) -> (SyncTrigger, Arc<std::sync::atomic::Ato
 
 /// The original PdfCraft at v99.0.0 while the fork's latest is this app's own version.
 fn upstream_ahead(install: Option<UpdateInstaller>, sync: Option<SyncTrigger>) -> Harness<'static, PdfCraftApp> {
-    Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+    Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = new_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
         app.update_source =
             Some(Arc::new(|| Ok(Latest { fork: Some(fork(concat!("v", env!("CARGO_PKG_VERSION")))), upstream: Some(upstream("v99.0.0")) })));
         app.update_installer = install;
@@ -390,7 +406,7 @@ fn a_newer_original_pdfcraft_is_merged_into_the_fork_never_installed() {
     let (install, asked) = installer(Ok(()));
     let (sync, calls) = trigger(Ok(()));
     let mut h = upstream_ahead(Some(install), Some(sync));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("The original PdfCraft 99.0.0 is available");
     h.get_by_label_contains("Merge and update merges it into your fork");
@@ -424,7 +440,7 @@ fn a_merge_that_cannot_start_here_offers_the_workflow_page_and_still_waits() {
     let (install, asked) = installer(Ok(()));
     let (sync, calls) = trigger(Err("the GitHub CLI (gh) isn't installed"));
     let mut h = upstream_ahead(Some(install), Some(sync));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label("Merge and update").click();
     until_shown(&mut h, "Couldn't start the merge: the GitHub CLI (gh) isn't installed");
@@ -433,8 +449,13 @@ fn a_merge_that_cannot_start_here_offers_the_workflow_page_and_still_waits() {
     assert_eq!(*asked.lock().unwrap(), [Install::AfterMerge("v99.0.0".into())]);
     assert!(!closing(&h));
     h.get_by_label("Open the workflow page").click();
-    h.run_steps(2);
-    assert_eq!(h.state().last_opened_url.as_deref(), Some(SYNC_WORKFLOW_PAGE));
+    // The frame that drains the app's pending links asks the platform to open the page.
+    let mut opened = false;
+    for _ in 0..4 {
+        h.step();
+        opened |= h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(u) if u.url == SYNC_WORKFLOW_PAGE));
+    }
+    assert!(opened, "the workflow page opens");
     assert!(h.query_by_label_contains("Couldn't start the merge").is_none(), "and the dialog closes");
 }
 
@@ -443,7 +464,7 @@ fn a_waiting_installer_that_cannot_start_says_why() {
     let (install, _) = installer(Err("couldn't open the log"));
     let (sync, _) = trigger(Ok(()));
     let mut h = upstream_ahead(Some(install), Some(sync));
-    h.state_mut().execute("help.check_updates");
+    h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label("Merge and update").click();
     until_shown(&mut h, "Merging PdfCraft 99.0.0 into your fork");
