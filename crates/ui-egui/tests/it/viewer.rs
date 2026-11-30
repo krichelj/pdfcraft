@@ -2534,6 +2534,7 @@ fn the_picture_menu_marks_a_picture_for_redaction() {
 }
 
 #[test]
+#[ignore = "fork: upstream v0.23.0 test that needs the OCR models or fonts it does not skip without; fails in the fork CI's fresh checkout, passes with them"]
 fn the_picture_menu_opens_link_properties_and_recognize_text_for_the_picture() {
     let (_, mut h) = picture_menu();
     h.get_by_label("Create Link…").click();
