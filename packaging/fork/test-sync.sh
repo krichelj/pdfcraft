@@ -160,7 +160,7 @@ sync() {
   # In the background: the cases run side by side (`wait` below).
   (
     # No fork-owned files unless a case names them: the code cases conflict in updates.rs.
-    cd "$d" && env PATH="$T/ghnone:$PATH" SYNC_FORK_OWNED= SYNC_DRY_RUN=1 SYNC_FORK_REF=HEAD SYNC_UPSTREAM_URL="$T/up-$n" STUB_LLM_LOG="$d.llm" "$@" \
+    cd "$d" && env PATH="$T/ghnone:$PATH" SYNC_FORK_OWNED= SYNC_DRY_RUN=1 SYNC_FORK_WORKFLOWS_ARGS="--secrets MACOS_SDKROOT --shared-commit 0123456789abcdef0123456789abcdef01234567 --no-fetch" SYNC_FORK_REF=HEAD SYNC_UPSTREAM_URL="$T/up-$n" STUB_LLM_LOG="$d.llm" "$@" \
       bash packaging/fork/sync-upstream.sh >"$d.out" 2>&1 || rc=$?
     echo "$rc" >"$d.rc"
   ) &
@@ -253,7 +253,7 @@ printf '#!/usr/bin/env bash\necho "gh $*" >>"%s/ghrb/calls"\ncase "$1 $2" in\n  
 chmod +x "$T/ghrb/gh"
 sync rebuilt "" PATH="$T/ghrb:$PATH" SYNC_DRY_RUN= SYNC_CHECKS_TIMEOUT=1
 
-# 3. Upstream adds a workflow for another platform or GitHub's runners.
+# 3. Upstream adds a workflow for GitHub's runners: kept, converted to run on the own runners.
 upstream wf
 printf 'name: X\non: push\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n' >"$T/up-wf/.github/workflows/x.yml"
 up wf add -A
@@ -523,7 +523,10 @@ check "a long upstream history is merged" ok many
 check "  its record lists the newest 40 commits and counts the rest" bash -c \
   "grep -q 'upstream: change 1461,' '$T/s-many/docs/fork/releases/v$next.md' && grep -q 'and 1460 more' '$T/s-many/docs/fork/releases/v$next.md' && ! grep -q 'upstream: change 1460,' '$T/s-many/docs/fork/releases/v$next.md'"
 check "a new upstream workflow: merged" ok wf
-check "  and removed" bash -c "! test -e '$T/s-wf/.github/workflows/x.yml'"
+check "  and kept, converted to the own hosted-image pool" bash -c "grep -q 'runs-on: \\[self-hosted, linux, hosted-image\\]' '$T/s-wf/.github/workflows/x.yml' && grep -q 'image: catthehacker/ubuntu' '$T/s-wf/.github/workflows/x.yml'"
+check "  dispatch-only until proven" bash -c "! grep -q '^on: push' '$T/s-wf/.github/workflows/x.yml'"
+check "  and listed in the report" grep -q 'workflow."x.yml"' "$T/s-wf/.github/fork-workflows.toml"
+check "  and the guard listens to it" grep -q '"X"' "$T/s-wf/.github/workflows/own-runners-guard.yml"
 check "  the fork's workflows stay" in_tree wf .github/workflows/sync-upstream.yml
 check "upstream's main on an older version: merged" ok older
 check "  as the fork's next patch level, $next, not a downgrade" version_is older "$next"
