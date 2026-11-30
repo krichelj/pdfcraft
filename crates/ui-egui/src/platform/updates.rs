@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use egui::{Align, Layout};
 
-use crate::{PdfCraftApp, theme, widgets};
+use crate::PdfCraftApp;
 
 /// Where every PdfCraft release is listed: this fork's (krichelj/pdfcraft), whose macOS Apple
 /// Silicon builds are the ones this app updates to (CLAUDE.md, fork rules).
@@ -170,13 +170,12 @@ pub(crate) struct Updates {
     pub(crate) install_error: Option<String>,
     /// An installer is running (asked when the check finished, or started from here since).
     pub(crate) busy: bool,
+    /// The window's context, kept by `update_logic` each frame (upstream's app no longer holds
+    /// one): background threads repaint through it, and Install and relaunch closes the window.
+    pub(crate) ctx: Option<egui::Context>,
 }
 
 impl Updates {
-    /// Called as the app exits (upstream's craft-update starts a waiting update there). The fork's
-    /// installer starts when it is chosen, so nothing waits for the exit.
-    pub(crate) fn exiting(&mut self) {}
-
     /// Whether upstream's startup update prompt is open. The fork offers updates only in its own
     /// dialog, so there is never one; upstream's app.rs asks before it treats a key as the app's.
     #[allow(dead_code)] // called by upstream's app.rs, which the next sync brings in
@@ -219,7 +218,7 @@ impl PdfCraftApp {
             self.updates.quiet = quiet;
             self.updates.install_error = None;
             let (tx, rx) = std::sync::mpsc::channel();
-            let ctx = self.ctx.clone();
+            let ctx = self.updates.ctx.clone();
             std::thread::spawn(move || {
                 // The receiver may be gone (the app quit): nothing to report to then.
                 let _ = tx.send(source());
@@ -279,7 +278,7 @@ impl PdfCraftApp {
                 self.updates.busy = true;
                 self.updates.open = false;
                 self.updates.install_error = None;
-                if let Some(ctx) = &self.ctx {
+                if let Some(ctx) = &self.updates.ctx {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }
@@ -298,7 +297,7 @@ impl PdfCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (tx, rx) = std::sync::mpsc::channel();
-            let ctx = self.ctx.clone();
+            let ctx = self.updates.ctx.clone();
             std::thread::spawn(move || {
                 let _ = tx.send(trigger());
                 if let Some(ctx) = ctx {
@@ -327,12 +326,20 @@ impl PdfCraftApp {
     }
 }
 
+/// A dialog button; the primary one is filled with the accent colour.
+fn pill(ui: &mut egui::Ui, label: &str, primary: bool) -> egui::Response {
+    let b = egui::Button::new(label).corner_radius(14.0).min_size(egui::vec2(72.0, 28.0));
+    let b = if primary { b.fill(ui.visuals().selection.bg_fill) } else { b };
+    ui.add(b)
+}
+
 /// The Updates dialog.
 pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
     if !app.updates.open {
         return;
     }
-    let t = theme::Tokens::get(ctx);
+    let muted = ctx.global_style().visuals.weak_text_color();
+    let text = ctx.global_style().visuals.text_color();
     let current = env!("CARGO_PKG_VERSION");
     let mut close = false;
     let mut open: Option<String> = None;
@@ -348,11 +355,10 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
     // Merge and update was chosen: the note about what happens before choosing no longer applies.
     let mut merging = false;
     let can_install = app.update_installer.is_some();
-    let modal = crate::widgets::show_modal(ctx, "updates", |ui| {
+    let modal = egui::Modal::new(egui::Id::unique("updates")).show(ctx, |ui| {
         ui.set_width(420.0);
         ui.horizontal(|ui| {
-            ui.add(crate::icons::image("cloud", 22.0, t.accent));
-            ui.label(egui::RichText::new(tl!("Check for updates")).font(theme::semibold(16.0)));
+            ui.label(egui::RichText::new(tl!("Check for updates")).size(16.0).strong());
         });
         ui.add_space(8.0);
         match &app.updates.check {
@@ -375,7 +381,7 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
                         egui::RichText::new(tl!(
                             "Another update is already in progress or waiting for its release. Its installer asks you before it installs anything."
                         ))
-                        .color(t.text_muted),
+                        .color(muted),
                     );
                     download = Some(r.url.clone());
                 }
@@ -387,7 +393,7 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
                     } else {
                         tl!("You have version {c}. Download the new version from its release page.")
                     };
-                    ui.label(egui::RichText::new(crate::i18n::fmt(how, &[("c", current)])).color(t.text_muted));
+                    ui.label(egui::RichText::new(crate::i18n::fmt(how, &[("c", current)])).color(muted));
                     download = Some(r.url.clone());
                     if can_install {
                         installable = Some(r.version.clone());
@@ -416,7 +422,7 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
                                         tl!("Merging PdfCraft {v} into your fork. When the fork's release is out, PdfCraft offers the update; you can keep working."),
                                         &[("v", version)],
                                     ))
-                                    .color(t.text_muted),
+                                    .color(muted),
                                 );
                             }
                         }
@@ -426,7 +432,7 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
                                     tl!("You have version {c}. Merge and update merges it into your fork on your build machines and runs the tests; the fork's new release follows."),
                                     &[("c", current)],
                                 ))
-                                .color(t.text_muted),
+                                .color(muted),
                             );
                             mergeable = Some(r.version.clone());
                         }
@@ -443,13 +449,13 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
                         tl!("You have version {c}. All releases are listed at {page}."),
                         &[("c", current), ("page", RELEASES_PAGE)],
                     ))
-                    .color(t.text_muted),
+                    .color(muted),
                 );
             }
         }
         if let Some(e) = &app.updates.install_error {
             ui.add_space(6.0);
-            ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Couldn't start the update: {e}"), &[("e", e)])).color(t.text));
+            ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Couldn't start the update: {e}"), &[("e", e)])).color(text));
         }
         if !merging {
             ui.add_space(10.0);
@@ -460,29 +466,29 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
             } else {
                 tl!("Asks GitHub for the latest release. Nothing is downloaded or installed automatically.")
             };
-            ui.label(egui::RichText::new(note).color(t.text_muted).small());
+            ui.label(egui::RichText::new(note).color(muted).small());
         }
         ui.add_space(12.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(upstream) = mergeable.take() {
-                let go = widgets::pill_button(ui, tl!("Merge and update"), true).clicked();
-                close = widgets::pill_button(ui, tl!("Later"), false).clicked();
+                let go = pill(ui, tl!("Merge and update"), true).clicked();
+                close = pill(ui, tl!("Later"), false).clicked();
                 merge = go.then_some(upstream);
             } else if let Some(release) = installable.take() {
-                let go = widgets::pill_button(ui, tl!("Install and relaunch"), true).clicked();
-                close = widgets::pill_button(ui, tl!("Later"), false).clicked();
+                let go = pill(ui, tl!("Install and relaunch"), true).clicked();
+                close = pill(ui, tl!("Later"), false).clicked();
                 download = None;
                 install = go.then_some(release);
             } else if let Some(url) = download.take() {
-                let get = widgets::pill_button(ui, tl!("Download"), true).clicked();
-                let later = widgets::pill_button(ui, tl!("Later"), false).clicked();
+                let get = pill(ui, tl!("Download"), true).clicked();
+                let later = pill(ui, tl!("Later"), false).clicked();
                 close = get || later;
                 open = get.then_some(url);
             } else if workflow_page {
-                let go = widgets::pill_button(ui, tl!("Open the workflow page"), true).clicked();
-                close = widgets::pill_button(ui, tl!("Close"), false).clicked() || go;
+                let go = pill(ui, tl!("Open the workflow page"), true).clicked();
+                close = pill(ui, tl!("Close"), false).clicked() || go;
                 open = go.then(|| SYNC_WORKFLOW_PAGE.to_string());
-            } else if widgets::pill_button(ui, tl!("Close"), true).clicked() {
+            } else if pill(ui, tl!("Close"), true).clicked() {
                 close = true;
             }
         });
@@ -515,13 +521,24 @@ impl PdfCraftApp {
     #[cfg(not(target_arch = "wasm32"))]
     #[allow(dead_code, unused_variables)]
     pub fn set_startup_update_check(&mut self, on: bool) {
-        Default::default()
+        self.startup_check = on;
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[allow(dead_code, unused_variables)]
     pub fn set_update_source(&mut self, source: UpdateSource) {
         Default::default()
+    }
+}
+
+impl PdfCraftApp {
+    /// One frame of the fork's update flow, which the frame loop runs before the rest of its
+    /// logic (upstream v0.23.0 calls this hook for its own updater): collect the background
+    /// check's answer, then draw the Updates dialog while it is open.
+    pub(crate) fn update_logic(&mut self, ctx: &egui::Context) {
+        self.updates.ctx = Some(ctx.clone());
+        self.poll_updates();
+        dialog(self, ctx);
     }
 }
 

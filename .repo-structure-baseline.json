@@ -3,6 +3,12 @@
   "about": "Structure violations this repository had when it adopted repo-structure. Each is tolerated for the reason given; anything not listed is refused, and an entry whose violation is fixed must be removed (`repo-structure baseline --prune`).",
   "entries": [
     {
+      "rule": "flat-dir",
+      "path": "packaging/macos",
+      "measure": 15,
+      "reason": "upstream storytold/pdfcraft's layout (v0.23.0 merge); the fork does not restructure upstream's files"
+    },
+    {
       "rule": "map-missing-dir",
       "path": "licenses",
       "reason": "Upstream storytold/pdfcraft's own layout, taken as is by every sync merge; the fork never restructures upstream's tree (CLAUDE.md fork rules)"
@@ -20,20 +26,8 @@
     },
     {
       "rule": "mixed-dir",
-      "path": "assets/app-icon",
-      "measure": 9,
-      "reason": "Already over the mixed-dir limit when the rule was added to repo-structure on 2026-11-11; upstream storytold/pdfcraft owns all of these folders except packaging/fork, whose split is its own change. Growth is still refused."
-    },
-    {
-      "rule": "mixed-dir",
       "path": "assets/icons",
-      "measure": 191,
-      "reason": "Already over the mixed-dir limit when the rule was added to repo-structure on 2026-11-11; upstream storytold/pdfcraft owns all of these folders except packaging/fork, whose split is its own change. Growth is still refused."
-    },
-    {
-      "rule": "mixed-dir",
-      "path": "docs",
-      "measure": 29,
+      "measure": 92,
       "reason": "Already over the mixed-dir limit when the rule was added to repo-structure on 2026-11-11; upstream storytold/pdfcraft owns all of these folders except packaging/fork, whose split is its own change. Growth is still refused."
     },
     {
@@ -50,21 +44,21 @@
     },
     {
       "rule": "mixed-dir",
+      "path": "packaging",
+      "measure": 9,
+      "reason": "upstream storytold/pdfcraft's layout (v0.23.0 merge); the fork does not restructure upstream's files"
+    },
+    {
+      "rule": "mixed-dir",
       "path": "packaging/fork",
       "measure": 9,
       "reason": "Already over the mixed-dir limit when the rule was added to repo-structure on 2026-11-11; upstream storytold/pdfcraft owns all of these folders except packaging/fork, whose split is its own change. Growth is still refused."
     },
     {
       "rule": "mixed-dir",
-      "path": "packaging/macos",
-      "measure": 12,
-      "reason": "Already over the mixed-dir limit when the rule was added to repo-structure on 2026-11-11; upstream storytold/pdfcraft owns all of these folders except packaging/fork, whose split is its own change. Growth is still refused."
-    },
-    {
-      "rule": "mixed-dir",
-      "path": "packaging/windows",
-      "measure": 14,
-      "reason": "Already over the mixed-dir limit when the rule was added to repo-structure on 2026-11-11; upstream storytold/pdfcraft owns all of these folders except packaging/fork, whose split is its own change. Growth is still refused."
+      "path": "packaging/linux",
+      "measure": 13,
+      "reason": "upstream storytold/pdfcraft's layout (v0.23.0 merge); the fork does not restructure upstream's files"
     },
     {
       "rule": "mixed-dir",
