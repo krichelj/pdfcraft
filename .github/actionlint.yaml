@@ -5,3 +5,6 @@ self-hosted-runner:
     # own-ci-runners' role label: the primary runner host takes the job at once, the other only
     # after the takeover delay (the Sync upstream job, so a host that is down never stalls it).
     - primary
+    # The pool that runs upstream's converted jobs inside a clone of GitHub's runner image, apart
+    # from the fork's own jobs (docs/fork/upstream-workflows.md).
+    - hosted-image
