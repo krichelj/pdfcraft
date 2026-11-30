@@ -49,3 +49,23 @@ reason = "Upstream's per-platform packaging, which the fork must take unchanged 
 rule = "undocumented-dir"
 path = "crates/*/fuzz"
 reason = "cargo-fuzz target directories generated in upstream's layout; the crate's own docs describe what is fuzzed."
+
+[[exempt]]
+rule = "mixed-dir"
+path = "assets/app-icon"
+reason = "Upstream's icon set; it grows with upstream releases (v0.23.0), and moving its files would conflict with every sync."
+
+[[exempt]]
+rule = "mixed-dir"
+path = "docs"
+reason = "Upstream's docs folder; the fork's own docs live in docs/fork, which follows every rule."
+
+[[exempt]]
+rule = "mixed-dir"
+path = "packaging/macos"
+reason = "Upstream's macOS packaging scripts and the fork's updater helpers beside them, as upstream lays them out."
+
+[[exempt]]
+rule = "mixed-dir"
+path = "packaging/windows"
+reason = "Upstream's Windows packaging, untouched by the macOS-only fork."
