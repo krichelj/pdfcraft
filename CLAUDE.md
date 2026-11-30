@@ -12,11 +12,22 @@ Linux, Flatpak, FreeBSD and Web packaging stay exactly as upstream (storytold/pd
 do not edit, fix, build or run them here, and take upstream's versions on every merge. The fork's
 `release.yml` runs only `version`, `macos` and `release`, on the own Linux runners
 (own-ci-runners), cross-building with `packaging/macos/cross-package.sh`. Shared code and its tests
-(`ci.yml`) still run, because the Mac app is built from them; CI/CD runs no other non-Mac check (no
-wasm32/web, Windows, Linux-desktop, Flatpak or Nix checks; upstream workflows for other platforms,
-such as `freebsd.yml`, `windows-arm64.yml` and `nix.yml`, are deleted on merge), and `packaging-lint.yml` covers only the macOS
-packaging scripts and property lists. The `Draft GitHub Release` job runs in the `release`
+(`ci.yml`) still run, because the Mac app is built from them, and `packaging-lint.yml` covers only
+the macOS packaging scripts and property lists. The `Draft GitHub Release` job runs in the `release`
 environment, which deploys only from the `release` branch.
+
+## Fork rule: upstream's workflows are kept, converted to the own runners
+**Owner, 2026-11-30: "we need to keep our workflows as well as any other workflows from the original
+repo - the only workflow we discard are those that somehow conflict with any changes we made", and
+"find a general solution to convert workflows into a runnable version on our self hosted runners".**
+`cargo xtask fork-workflows` (run by the sync on every merge; docs/fork/upstream-workflows.md)
+converts each upstream workflow: a hosted Linux job runs unchanged inside a clone of GitHub's runner
+image on the `[self-hosted, linux, hosted-image]` pool; shared reusable workflows are copied in as
+`craft-*.yml` with every ref pinned. A job no own machine can run (macOS, Windows, Arm, an
+unresolved matrix runner), one that needs a secret the fork lacks, or one guarded to upstream's own
+repository is left out with its reason in `.github/fork-workflows.toml`. A converted workflow runs
+only when dispatched until its triggers are proven green here. Never hand-edit a converted file:
+it is regenerated from upstream's on every sync.
 
 ## Fork rule: Always sync upstream on every commit
 **IRONCLAD (owner, 2026-10-10): Always update from upstream (`git fetch upstream && git merge upstream/main`) every time you commit in this repo.** Because this repository is an active fork, it must stay continually aligned with upstream (`storytold/pdfcraft:main`). Never commit or push changes against a stale upstream base. On every commit:

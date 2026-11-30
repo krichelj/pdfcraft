@@ -1,0 +1,74 @@
+# Upstream workflows on the fork's own runners: written by `cargo xtask fork-workflows`
+# (docs/fork/upstream-workflows.md). Do not edit by hand.
+
+shared_commit = "5d43103cf70388a3809a9ca2df127850a0df2eea"
+
+[workflow."freebsd.yml"]
+status = "kept"
+digest = "1eff9a4c95d58e61efa4c734d779e9c4eed45c750399322347b81a746f8f7918"
+triggers_proven = false
+
+[workflow."fuzz.yml"]
+status = "kept"
+digest = "eeccc872938980c3d006ac0aa403cc7e76ffadb172d3974da007311afdb1662e"
+triggers_proven = false
+
+[workflow."house-rules.yml"]
+status = "kept"
+digest = "a54b0449185d5a2c8e1f4ea02bad347b2432f236be34766006fca6c74d8e924e"
+triggers_proven = false
+
+[workflow."nightly-dispatch.yml"]
+status = "left out"
+why = "no job the own runners can run"
+removed = [
+  ["job `dispatch`", "it runs only in upstream's own repository (its `if:` checks the repository)"],
+]
+
+[workflow."nightly-macos.yml"]
+status = "left out"
+why = "no job the own runners can run"
+removed = [
+  ["job `gate`", "the shared workflow it calls (`gate`) has no job the own runners can run"],
+]
+
+[workflow."nightly-sign.yml"]
+status = "left out"
+why = "no job the own runners can run"
+removed = [
+  ["job `release`", "it reads secrets the fork does not hold: APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID, AZURE_CERT_PROFILE, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_ENDPOINT, AZURE_TENANT_ID, KEYCHAIN_PASSWORD, LINUX_SIGNING_KEY"],
+]
+
+[workflow."nightly.yml"]
+status = "left out"
+why = "no job the own runners can run"
+removed = [
+  ["job `unsigned`", "it runs only in upstream's own repository (its `if:` checks the repository)"],
+]
+
+[workflow."nix.yml"]
+status = "kept"
+digest = "03d146eba10cc0ed2c5890159c917c406f8eb4965302eb10f58ad440d907aac1"
+triggers_proven = false
+
+[workflow."notify-services.yml"]
+status = "left out"
+why = "no job the own runners can run"
+removed = [
+  ["job `notify`", "it reads secrets the fork does not hold: ARTCRAFT_SERVICES_DISPATCH_TOKEN"],
+]
+
+[workflow."sonarcloud.yml"]
+status = "left out"
+why = "no job the own runners can run"
+removed = [
+  ["job `sonarcloud`", "the shared workflow it calls (`sonarcloud`) has no job the own runners can run"],
+]
+
+[workflow."windows-arm64.yml"]
+status = "left out"
+why = "no job the own runners can run"
+removed = [
+  ["job `windows-arm64`", "the shared workflow it calls (`windows-arm64`) has no job the own runners can run"],
+]
+

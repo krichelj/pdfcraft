@@ -336,11 +336,58 @@ mod tests {
         let mut files: Vec<String> =
             std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| n.ends_with(".yml")).collect();
         files.sort();
+        // Upstream's workflows, converted for the own runners, are the converter's: listed in its report.
+        let generated = generated_workflows();
         for f in &files {
-            assert!(listed.contains(&f.as_str()), "{f} is not in FORK_WORKFLOWS: the next upstream sync deletes it");
+            assert!(
+                listed.contains(&f.as_str()) || generated.contains(f),
+                "{f} is neither in FORK_WORKFLOWS nor written by `cargo xtask fork-workflows`: the next upstream sync deletes it"
+            );
         }
+        let mut converter: Vec<&str> = crate::fork_workflows::FORK_WORKFLOWS.to_vec();
+        let mut script_list = listed.clone();
+        converter.sort_unstable();
+        script_list.sort_unstable();
+        assert_eq!(converter, script_list, "sync-upstream.sh and the converter must name the same fork workflows");
         for (name, _) in ALL {
             assert!(files.iter().any(|f| f == name), "{name} is gated here but not in .github/workflows");
+        }
+    }
+
+    /// The workflow files `cargo xtask fork-workflows` wrote: upstream's kept ones (from its report)
+    /// and the shared reusable workflows they call (`craft-*.yml`).
+    fn generated_workflows() -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let report = std::fs::read_to_string(root.join(".github/fork-workflows.toml")).unwrap_or_default();
+        let table: toml::Table = report.parse().unwrap_or_default();
+        let mut out: Vec<String> = table
+            .get("workflow")
+            .and_then(toml::Value::as_table)
+            .map(|w| w.iter().filter(|(_, e)| e.get("status").and_then(toml::Value::as_str) == Some("kept")).map(|(f, _)| f.clone()).collect())
+            .unwrap_or_default();
+        let dir = root.join(".github/workflows");
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let n = e.file_name().into_string().unwrap_or_default();
+            if n.starts_with("craft-") && n.ends_with(".yml") {
+                out.push(n);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_converted_job_runs_in_the_hosted_image_pool_pinned_and_unprivileged() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows");
+        for f in generated_workflows() {
+            let text = std::fs::read_to_string(dir.join(&f)).unwrap();
+            for line in text.lines().map(str::trim).filter(|l| l.starts_with("runs-on:")) {
+                assert_eq!(line, format!("runs-on: {}", crate::fork_workflows::HOSTED_IMAGE_RUNS_ON), "{f}");
+            }
+            assert!(!text.contains("--privileged"), "{f}: a container must never be privileged");
+            for line in text.lines().filter(|l| !l.trim_start().starts_with('#') && l.contains("storytold/craft-common-actions/")) {
+                let r = line.rsplit('@').next().unwrap_or_default().trim();
+                assert!(r.len() == 40 && r.bytes().all(|b| b.is_ascii_hexdigit()), "{f}: `{}` is not pinned to a commit", line.trim());
+            }
         }
     }
 

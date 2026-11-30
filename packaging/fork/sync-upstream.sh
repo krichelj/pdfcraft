@@ -135,7 +135,8 @@ if [ -z "$pr" ] || [ -n "$stale" ]; then
         .github/workflows/*)
           case " $FORK_WORKFLOWS " in
             *" ${f##*/} "*) git checkout --ours -- "$f" && git add "$f" ;;
-            *) git rm --quiet -f -- "$f" ;;
+            # Upstream's own workflow: upstream's text, which the converter below rewrites.
+            *) if git cat-file -e ":3:$f" 2>/dev/null; then git checkout --theirs -- "$f" && git add "$f"; else git rm --quiet -f -- "$f"; fi ;;
           esac
           ;;
         # Anything else: the fork's own file is kept (FORK_OWNED); else mergiraf merges it by its
@@ -283,12 +284,16 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     echo "sync: kept the fork's version of$kept"
   fi
-  # Only the fork's workflows stay (upstream adds ones for other platforms and GitHub's runners).
-  for w in .github/workflows/*.yml; do
-    case " $FORK_WORKFLOWS " in *" ${w##*/} "*) ;; *) git rm --quiet -- "$w" && echo "sync: removed upstream workflow $w" ;; esac
-  done
+  # Upstream's workflows stay, converted to run on the own runners (docs/fork/upstream-workflows.md):
+  # regenerated from upstream's text on every merge, never three-way merged. One that no own
+  # machine can run is left out with its reason in .github/fork-workflows.toml.
+  # shellcheck disable=SC2086 # SYNC_FORK_WORKFLOWS_ARGS is a list of flags
+  cargo xtask fork-workflows --upstream "$UPSTREAM_REF" ${SYNC_FORK_WORKFLOWS_ARGS:-} >"$RUNNER_TMP/fork-workflows.out" 2>&1 ||
+    { tail -20 "$RUNNER_TMP/fork-workflows.out"; die "converting upstream's workflows failed (cargo xtask fork-workflows above)"; }
+  tail -1 "$RUNNER_TMP/fork-workflows.out" | sed 's/^/sync: /'
+  git add -A .github
   if ! git diff --cached --quiet; then
-    git commit --quiet -m "Fork: only the fork's workflows stay
+    git commit --quiet -m "Fork: upstream's workflows, converted for the own runners
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   fi
