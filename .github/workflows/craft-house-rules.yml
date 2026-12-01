@@ -1,4 +1,4 @@
-# fork: storytold/craft-common-actions/.github/workflows/house-rules.yml at 5d43103cf70388a3809a9ca2df127850a0df2eea, converted for the own runners
+# fork: storytold/craft-common-actions/.github/workflows/house-rules.yml at be5bc5fc0f00cc0e20023f0d64f077de13e9da32, converted for the own runners
 # by `cargo xtask fork-workflows` (docs/fork/upstream-workflows.md). Do not edit by hand.
 name: House rules
 
@@ -6,7 +6,7 @@ name: House rules
 # on main. An intact older copy warns only when its normalized standards file changed on main, and does not fail. Callers run it beside their gate:
 #
 #   house-rules:
-#     uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@5d43103cf70388a3809a9ca2df127850a0df2eea
+#     uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
 #     with:
 #       rust: true
 on:
@@ -25,6 +25,13 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # Sets init.defaultBranch for every git command in the jobs, so the `git init` that
+  # actions/checkout runs does not print the default branch name hint.
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
 
 jobs:
   house-rules:
@@ -57,7 +64,7 @@ jobs:
           path: .craft-contrib
           fetch-depth: 0
           persist-credentials: false
-      - uses: storytold/craft-common-actions/actions/house-rules@5d43103cf70388a3809a9ca2df127850a0df2eea
+      - uses: storytold/craft-common-actions/actions/house-rules@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
         with:
           working-directory: ${{ inputs.working-directory }}
           source: .craft-contrib
