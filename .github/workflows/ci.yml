@@ -152,9 +152,13 @@ jobs:
     runs-on: [self-hosted, linux]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check
+      # The host's cargo-deny (own-ci-runners), as the sync runs it: the action built a Docker image
+      # every run, and without --all-features it missed the crates four deny.toml ignores are for
+      # and warned that they were stale.
+      - name: cargo deny
+        run: |
+          command -v cargo-deny >/dev/null || { echo "::error::cargo-deny missing on the runner: see own-ci-runners"; exit 1; }
+          cargo deny --all-features check
 
   fuzz:
     name: fuzz (mutation, 15 min)

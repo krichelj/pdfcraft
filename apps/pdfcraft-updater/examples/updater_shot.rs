@@ -2,7 +2,7 @@
 //! answers in tests/fixtures (egui_kittest + wgpu, no window needed):
 //!
 //! ```text
-//! cargo run -p pdfcraft-updater --example shot -- OUT_DIR
+//! cargo run -p pdfcraft-updater --example updater_shot -- OUT_DIR
 //! ```
 
 use egui_kittest::Harness;
