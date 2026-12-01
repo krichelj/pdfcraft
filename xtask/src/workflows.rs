@@ -52,7 +52,7 @@ mod tests {
         let cmds = commands(&test);
         // `contains`: the suite runs inside packaging/fork/private-tmp.sh, after the wrapper's name.
         assert!(cmds.iter().any(|c| c.contains("cargo nextest run --workspace")), "the tests run under nextest");
-        assert!(cmds.iter().any(|c| c.contains("cargo test --workspace --doc")), "and the doctests, which nextest skips");
+        assert!(cmds.iter().any(|c| c.contains("cargo test --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --doc")), "and the doctests, which nextest skips");
         // `cargo test` runs its test binaries one after another; only doctests may use it.
         for (file, text) in ALL {
             for c in commands(text).into_iter().filter(|c| c.contains("cargo test")) {
@@ -234,9 +234,9 @@ mod tests {
         let test = jobs(CI).into_iter().find(|(n, _)| n == "test").expect("ci.yml test job").1;
         for c in [
             "cargo fmt --all -- --check",
-            "cargo clippy --workspace --all-targets -- -D warnings",
-            "cargo nextest run --workspace --no-fail-fast",
-            "cargo test --workspace --doc",
+            "cargo clippy --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --all-targets -- -D warnings",
+            "cargo nextest run --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --no-fail-fast",
+            "cargo test --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --doc",
             "cargo xtask layers",
             "cargo xtask assets",
             "cargo check -p pdfcraft-cli --no-default-features",
@@ -246,7 +246,7 @@ mod tests {
         }
         // Both run the suite in a temp directory of their own, removed afterwards: upstream's tests
         // leave ~300 folders per run, and 58,000 of them filled the runner host's /tmp.
-        let contained = "packaging/fork/private-tmp.sh bash -c 'cargo nextest run --workspace --no-fail-fast && cargo test --workspace --doc'";
+        let contained = "packaging/fork/private-tmp.sh bash -c 'cargo nextest run --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --no-fail-fast && cargo test --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --doc'";
         assert!(test.contains(contained), "ci.yml's test job runs the suite in its own temp directory");
         assert!(lib.contains(contained), "and so does the LLM's fix loop");
         // And Packaging lint's: a merged script that doesn't parse failed the 0.13.0 sync's PR while
