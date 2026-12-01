@@ -524,3 +524,41 @@ skip_stubbed_tests() {
   mv "$f.ign" "$f"
   echo "$n"
 }
+
+# Usage: workspace_deps_used. The names member manifests take from [workspace.dependencies]: only
+# in dependency tables (`edition.workspace = true` under [package] is no dependency).
+workspace_deps_used() {
+  # shellcheck disable=SC2016 # awk's own $0
+  git ls-files '*/Cargo.toml' | grep -vx Cargo.toml | xargs -r awk '
+    /^\[/ { s = ($0 ~ /^\[(.*\.)?(dev-|build-)?dependencies\]$/) }
+    s && /^[A-Za-z0-9_-]+(\.workspace *= *true| *= *\{.*workspace *= *true)/ { sub(/[. =].*/, ""); print }' \
+    | LC_ALL=C sort -u
+}
+
+# Usage: workspace_deps_declared. The names the root Cargo.toml's [workspace.dependencies] declares.
+workspace_deps_declared() {
+  awk '/^\[/{s=($0=="[workspace.dependencies]")} s && /^[A-Za-z0-9_-]+ *=/{sub(/ *=.*/,""); print}' Cargo.toml | LC_ALL=C sort -u
+}
+
+# Usage: prune_unused_manifest_entries <upstream Cargo.toml>. Keep the root manifest free of the
+# entries cargo warns about on every build: a workspace dependency no member uses, and a [patch]
+# no crate in the graph takes (upstream v0.23.1 carried five and four; every CI log repeated them).
+# One upstream later uses again is restored from its manifest first, so a prune never breaks a build.
+prune_unused_manifest_entries() {
+  local up="$1" name line out
+  for name in $(LC_ALL=C comm -23 <(workspace_deps_used) <(workspace_deps_declared)); do
+    line=$(awk -v n="$name" '/^\[/{s=($0=="[workspace.dependencies]")} s && $0 ~ "^"n" *=" {print; exit}' "$up")
+    [ -n "$line" ] || continue
+    awk -v l="$line" '{print} $0=="[workspace.dependencies]"{print l}' Cargo.toml >Cargo.toml.new && mv Cargo.toml.new Cargo.toml
+    echo "sync: restored the workspace dependency $name, which upstream uses again"
+  done
+  for name in $(LC_ALL=C comm -13 <(workspace_deps_used) <(workspace_deps_declared)); do
+    awk -v n="$name" '/^\[/{s=($0=="[workspace.dependencies]")} !(s && $0 ~ "^"n" *=")' Cargo.toml >Cargo.toml.new && mv Cargo.toml.new Cargo.toml
+    echo "sync: dropped the unused workspace dependency $name"
+  done
+  out=$(cargo fetch 2>&1 >/dev/null) || true
+  for name in $(printf '%s\n' "$out" | sed -nE 's/^warning: patch `([A-Za-z0-9_-]+) v.*was not used in the crate graph.*/\1/p' | sort -u); do
+    awk -v n="$name" '/^\[/{s=($0 ~ /^\[patch\./)} !(s && $0 ~ "^"n" *=")' Cargo.toml >Cargo.toml.new && mv Cargo.toml.new Cargo.toml
+    echo "sync: dropped the unused patch $name"
+  done
+}

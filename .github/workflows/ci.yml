@@ -83,7 +83,7 @@ jobs:
       # qpdf and poppler-utils are the independent oracles (crates/oracle).
       - name: Check Linux system dependencies (egui/winit/rfd) and the oracles
         run: |
-          for p in libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev libgtk-3-dev qpdf poppler-utils; do
+          for p in libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev libgtk-3-dev qpdf poppler-utils; do
             dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'ok installed' \
               || { echo "::error::$p missing on the runner: see own-ci-runners"; exit 1; }
           done

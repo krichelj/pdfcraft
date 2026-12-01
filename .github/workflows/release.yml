@@ -45,7 +45,7 @@ jobs:
       prerelease: ${{ steps.v.outputs.prerelease }}
       skip: ${{ steps.done.outputs.skip }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # fork-notes needs the history and the release tags.
           fetch-depth: 0
@@ -112,7 +112,7 @@ jobs:
     runs-on: [self-hosted, linux]
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           # Pushes with the owner's gh login (packaging/fork/lib.sh), never this workflow's token.
@@ -136,7 +136,7 @@ jobs:
       PDFCRAFT_BUILD_DATE: ${{ needs.version.outputs.date }}
       MACOS_SDKROOT: ${{ secrets.MACOS_SDKROOT }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # The craft-fonts build input (Japanese fonts): every release embeds it. Bump deliberately.
       - name: Check out craft-fonts
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

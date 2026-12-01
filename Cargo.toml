@@ -57,8 +57,6 @@ craft-jpeg = { git = "https://github.com/storytold/craft-libs", version = "0.1.0
 craft-docx = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 craft-wordmodel = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 craft-pptx = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
-craft-drawingml = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
-craft-opc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 # Shared MCP stdio framing and JSON-RPC 2.0 envelopes (storytold/craft-libs#778).
 craft-mcp-server = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 craft-jsonrpc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
@@ -98,7 +96,6 @@ pdfcraft-engine = { path = "crates/engine", version = "0.23.1-p1" }
 pdfcraft-platform = { path = "crates/platform", version = "0.23.1-p1" }
 pdfcraft-ui-egui = { path = "crates/ui-egui", version = "0.23.1-p1" }
 pdfcraft-automation = { path = "crates/automation", version = "0.23.1-p1", default-features = false }
-pdfcraft-prc = { package = "craft-prc", git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 craft-prc = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 pdfcraft-prc-render = { path = "crates/prc-render", version = "0.23.1-p1" }
 
@@ -113,10 +110,8 @@ lopdf = "0.45"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 weezl = "0.2"
 # CCITT Group 4 encoding (pdfcraft-filters); already in the tree through tiff.
-fax = "0.2.7"
 # Independent CCITT and JBIG2 codecs, already in the tree through hayro.
 hayro-ccitt = "0.3"
-hayro-jbig2 = "0.3"
 
 # foundation
 thiserror = "2"
@@ -182,7 +177,6 @@ unset_env = ["CRAFT_FONTS_DIR", "CRAFT_FONTS_REQUIRED", "CRAFT_I18N_DIR", "CRAFT
 
 # BEGIN port-kit framework patch
 [patch.crates-io]
-krilla = { git = "https://github.com/storytold/craft-libs", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 hayro = { git = "https://github.com/storytold/craft-libs", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
 hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "c07d46d7d62e9fd1ca191501cdd93d9bed3d14ae" }
@@ -200,10 +194,7 @@ egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "f5025284445e
 egui_glow = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 egui_extras = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
-egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 eframe = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
-egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
-egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "0dfcec0eb62fda5904137a63a6dd0c3d83295f45" }
 lopdf = { path = "vendor/lopdf" }
 vello_common = { path = "vendor/vello_common" }

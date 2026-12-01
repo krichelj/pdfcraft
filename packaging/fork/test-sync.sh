@@ -333,6 +333,12 @@ upstream rsinsert
 printf '#[cfg(test)]\nmod upstream_item {}\n' >>"$T/up-rsinsert/crates/geom/src/lib.rs"
 up rsinsert commit -qam "upstream: an attributed item"
 sync rsinsert "printf 'mod fork_item {}\\n' >>crates/geom/src/lib.rs && git commit -qam 'Fork: an item'" SYNC_NO_LLM=1 SYNC_MERGIRAF="$T/mgsolve/mergiraf"
+# 6a3. Upstream declares a workspace dependency no member uses (v0.23.1 had five): the sync drops
+#      it, so no build warns about it.
+upstream unuseddep
+sed -i 's|^\[workspace.dependencies\]$|&\nunused-upstream-dep = "1"|' "$T/up-unuseddep/Cargo.toml"
+up unuseddep commit -qam "upstream: an unused workspace dependency"
+sync unuseddep "" SYNC_NO_LLM=1
 # 6b. Both sides add a test module to a file that had none: folded into one module.
 upstream rstests
 printf '\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn upstream_test() {}\n}\n' >>"$T/up-rstests/crates/annot/src/info.rs"
@@ -558,6 +564,9 @@ check "both sides adding a Rust item: merged by mergiraf" ok rsitem
 check "  saying so" said rsitem "mergiraf resolved crates/geom/src/lib.rs"
 check "mergiraf merge leaves a conflict (v0.23.1): solved by mergiraf solve" ok rsinsert
 check "  saying so" said rsinsert "mergiraf solved the conflict hunks in crates/geom/src/lib.rs"
+check "an unused workspace dependency from upstream: dropped" ok unuseddep
+check "  saying so" said unuseddep "dropped the unused workspace dependency unused-upstream-dep"
+check "  not in the merged manifest" bash -c "! grep -q '^unused-upstream-dep' '$T/s-unuseddep/Cargo.toml'"
 check "  both items in the file, no markers left" bash -c \
   "grep -q 'mod fork_item' '$T/s-rsitem/crates/geom/src/lib.rs' && grep -q 'mod upstream_item' '$T/s-rsitem/crates/geom/src/lib.rs' && ! grep -q '^<<<<<<<' '$T/s-rsitem/crates/geom/src/lib.rs'"
 check "  formatted as CI's fmt check wants" rustfmt --edition 2024 --check "$T/s-rsitem/crates/geom/src/lib.rs"
