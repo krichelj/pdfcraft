@@ -261,6 +261,15 @@ To resolve: \`git fetch https://github.com/storytold/pdfcraft $UPSTREAM_SRC && g
   # lacks the fork's own dependencies, and the first build rewrites it; and with every package the
   # fork had newer kept at the fork's version. Committed here, so the fix loop starts from a clean
   # tree (it refuses to commit over uncommitted tracked work).
+  # The root manifest without the unused entries every build warns about (lib.sh).
+  git show "$UPSTREAM_REF:Cargo.toml" >"$RUNNER_TMP/upstream.toml"
+  prune_unused_manifest_entries "$RUNNER_TMP/upstream.toml"
+  if ! git diff --quiet Cargo.toml; then
+    git add Cargo.toml
+    git commit --quiet -m "Fork: drop the workspace dependencies and patches nothing uses
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  fi
   cargo metadata --format-version 1 >/dev/null 2>&1 || true
   git show sync-base:Cargo.lock >"$RUNNER_TMP/fork.lock"
   keep_newer_locked "$RUNNER_TMP/fork.lock"
