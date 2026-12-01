@@ -322,6 +322,13 @@ upstream rsitem
 printf 'mod upstream_item {}\n' >>"$T/up-rsitem/crates/geom/src/lib.rs"
 up rsitem commit -qam "upstream: an item"
 sync rsitem "printf 'mod fork_item {}\\n' >>crates/geom/src/lib.rs && git commit -qam 'Fork: an item'" SYNC_NO_LLM=1
+# 6a2. v0.23.1's shape: the fork added `mod updates;` after `mod startup;` in the app's main.rs,
+#      and upstream adds an attributed item at the same place. Mergiraf's merge from scratch leaves
+#      it conflicting; `mergiraf solve` on git's diff3 hunk keeps both.
+upstream rsinsert
+sed -i 's|^mod startup;$|mod startup;\n#[cfg(target_os = "windows")]\nmod window_placement {}|' "$T/up-rsinsert/apps/pdfcraft/src/main.rs"
+up rsinsert commit -qam "upstream: an item after startup"
+sync rsinsert "" SYNC_NO_LLM=1
 # 6b. Both sides add a test module to a file that had none: folded into one module.
 upstream rstests
 printf '\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn upstream_test() {}\n}\n' >>"$T/up-rstests/crates/annot/src/info.rs"
@@ -545,6 +552,8 @@ check "  and the fork's entry is kept or upstream's policy passes alone" grep -q
 check "  checked by cargo deny" said deny "cargo deny passes"
 check "both sides adding a Rust item: merged by mergiraf" ok rsitem
 check "  saying so" said rsitem "mergiraf resolved crates/geom/src/lib.rs"
+check "both sides inserting after one line (v0.23.1): solved by mergiraf" ok rsinsert
+check "  saying so" said rsinsert "mergiraf solved the conflict hunks in apps/pdfcraft/src/main.rs"
 check "  both items in the file, no markers left" bash -c \
   "grep -q 'mod fork_item' '$T/s-rsitem/crates/geom/src/lib.rs' && grep -q 'mod upstream_item' '$T/s-rsitem/crates/geom/src/lib.rs' && ! grep -q '^<<<<<<<' '$T/s-rsitem/crates/geom/src/lib.rs'"
 check "  formatted as CI's fmt check wants" rustfmt --edition 2024 --check "$T/s-rsitem/crates/geom/src/lib.rs"

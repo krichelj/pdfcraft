@@ -108,7 +108,9 @@ if [ -z "$pr" ] || [ -n "$stale" ]; then
   stubbed=""
   ignored=""
   RUNNER_TMP="$(mktemp -d)"
-  if ! git merge --no-edit --no-ff -m "Merge storytold/pdfcraft $UPSTREAM_NAME (${up:0:12})" "$UPSTREAM_REF" >/dev/null 2>&1; then
+  # diff3 markers carry the base, which `mergiraf solve` needs below (v0.23.1: both sides added a
+  # `mod` line at one place; the structural merge from scratch left it conflicting, solve did not).
+  if ! git -c merge.conflictstyle=diff3 merge --no-edit --no-ff -m "Merge storytold/pdfcraft $UPSTREAM_NAME (${up:0:12})" "$UPSTREAM_REF" >/dev/null 2>&1; then
     for f in $(git diff --name-only --diff-filter=U); do
       case "$f" in
         Cargo.toml | Cargo.lock) git checkout --theirs -- "$f" && git add "$f" ;;
@@ -175,6 +177,11 @@ if [ -z "$pr" ] || [ -n "$stale" ]; then
               || { [ -s "$RUNNER_TMP/m.out" ] && fold_test_modules "$RUNNER_TMP/m.out"; }; }; then
             cp "$RUNNER_TMP/m.out" "$f" && git add "$f"
             echo "sync: mergiraf resolved $f"
+            mergiraf_resolved="$mergiraf_resolved $f"
+          # Else mergiraf solves git's own conflict hunks one by one (exit 0 only when none is left).
+          elif "$MERGIRAF" solve "$f" >/dev/null 2>&1 && ! grep -qE '^(<<<<<<<|>>>>>>>)( |$)' "$f"; then
+            git add "$f"
+            echo "sync: mergiraf solved the conflict hunks in $f"
             mergiraf_resolved="$mergiraf_resolved $f"
           fi
           rm -f "$RUNNER_TMP/m.out"
