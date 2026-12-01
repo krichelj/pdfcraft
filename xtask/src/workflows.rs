@@ -52,7 +52,10 @@ mod tests {
         let cmds = commands(&test);
         // `contains`: the suite runs inside packaging/fork/private-tmp.sh, after the wrapper's name.
         assert!(cmds.iter().any(|c| c.contains("cargo nextest run --workspace")), "the tests run under nextest");
-        assert!(cmds.iter().any(|c| c.contains("cargo test --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --doc")), "and the doctests, which nextest skips");
+        assert!(
+            cmds.iter().any(|c| c.contains("cargo test --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --doc")),
+            "and the doctests, which nextest skips"
+        );
         // `cargo test` runs its test binaries one after another; only doctests may use it.
         for (file, text) in ALL {
             for c in commands(text).into_iter().filter(|c| c.contains("cargo test")) {
