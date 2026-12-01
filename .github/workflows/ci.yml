@@ -29,6 +29,9 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      # For every step: Clippy built pdfcraft-fonts with .cargo/config.toml's ../craft-fonts, which
+      # the job lacks (a build warning), then the tests rebuilt it with this path.
+      CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,8 +105,11 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
 
+      # The web app and the OCR worker are wasm32-only (their code is under cfg(target_arch =
+      # "wasm32")): built for this host they are empty and warn that their dependencies are unused.
+      # The fork builds no web target (CLAUDE.md), so they are left out here and in the tests.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --all-targets -- -D warnings
 
       # nextest runs the ~170 test binaries side by side (one process per test); `cargo test` runs
       # them one after another, which left all but ~5 of the host's cores idle (83 s against 28 s
@@ -116,7 +122,6 @@ jobs:
         run: cargo xtask models
       - name: Test (with craft-fonts)
         env:
-          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
           CRAFT_FONTS_REQUIRED: "1"
           CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
           CRAFT_I18N_REQUIRED: "1"
@@ -125,7 +130,7 @@ jobs:
             || { echo "::error::cargo-nextest missing on the runner: see own-ci-runners"; exit 1; }
           # In a temp directory of their own, removed afterwards: upstream's tests leave ~300
           # folders in it per run, which once filled the runner host's /tmp (packaging/fork/private-tmp.sh).
-          packaging/fork/private-tmp.sh bash -c 'cargo nextest run --workspace --no-fail-fast && cargo test --workspace --doc'
+          packaging/fork/private-tmp.sh bash -c 'cargo nextest run --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --no-fail-fast && cargo test --workspace --exclude pdfcraft-web --exclude pdfcraft-ocr-worker --doc'
 
       # A version bump to a fork release not released yet needs its record (docs/fork/releases);
       # the Release workflow refuses one without it, so the PR that bumps the version does too.
