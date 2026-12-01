@@ -307,7 +307,7 @@ impl PdfCraftApp {
             last_right: RightPanel::Comments,
             notice_inset: 0.0,
             toolbar_tools_open: true,
-            window_narrow: false,
+            default_tools_width: crate::panels::side_panels::TOOLS_WIDTH,
             right_before_read: None,
             comments_panel_closed: false,
             right_panel_closed: false,
@@ -333,6 +333,7 @@ impl PdfCraftApp {
             language: i18n::AUTO.to_string(),
             ui_scale: None,
             title_bar_choice: Default::default(),
+            requires_native_frame: false,
             flatten_fill_sign_on_save: false,
             ask_to_lock_signatures: true,
             placed_signatures: Default::default(),
@@ -375,6 +376,7 @@ impl PdfCraftApp {
             reload_changed_files: true,
             update_check_at_start: true,
             at_exit: None,
+            startup_time: None,
             show_secured_notice: true,
             text_links: true,
             always_default_view: false,
@@ -513,6 +515,7 @@ impl PdfCraftApp {
             hidden_draft: None,
             print_draft: PrintDraft::default(),
             text_style: content_ui::default_style(),
+            text_font_page: None,
             edit_more: false,
             replace_source: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -752,6 +755,11 @@ impl eframe::App for PdfCraftApp {
         let ctx = ui.ctx().clone();
         self.guarded_frame(&ctx, |app| app.ui_unguarded(ui));
         self.end_ui();
+        if !self.frame_panicked
+            && let Some(start) = self.startup_time.take()
+        {
+            log::info!(target: "pdfcraft::startup", "+{} ms: first UI pass finished", start.elapsed().as_millis());
+        }
     }
 }
 

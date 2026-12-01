@@ -1,7 +1,7 @@
 # Upstream workflows on the fork's own runners: written by `cargo xtask fork-workflows`
 # (docs/fork/upstream-workflows.md). Do not edit by hand.
 
-shared_commit = "5d43103cf70388a3809a9ca2df127850a0df2eea"
+shared_commit = "be5bc5fc0f00cc0e20023f0d64f077de13e9da32"
 
 [workflow."freebsd.yml"]
 status = "kept"
