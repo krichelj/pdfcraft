@@ -1,4 +1,4 @@
-# fork: storytold/craft-common-actions/.github/workflows/nix.yml at be5bc5fc0f00cc0e20023f0d64f077de13e9da32, converted for the own runners
+# fork: storytold/craft-common-actions/.github/workflows/nix.yml at b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9, converted for the own runners
 # by `cargo xtask fork-workflows` (docs/fork/upstream-workflows.md). Do not edit by hand.
 name: "Nix"
 
