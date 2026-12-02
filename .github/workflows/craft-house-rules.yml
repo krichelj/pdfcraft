@@ -1,4 +1,4 @@
-# fork: storytold/craft-common-actions/.github/workflows/house-rules.yml at be5bc5fc0f00cc0e20023f0d64f077de13e9da32, converted for the own runners
+# fork: storytold/craft-common-actions/.github/workflows/house-rules.yml at b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9, converted for the own runners
 # by `cargo xtask fork-workflows` (docs/fork/upstream-workflows.md). Do not edit by hand.
 name: House rules
 
@@ -6,7 +6,7 @@ name: House rules
 # on main. An intact older copy warns only when its normalized standards file changed on main, and does not fail. Callers run it beside their gate:
 #
 #   house-rules:
-#     uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+#     uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
 #     with:
 #       rust: true
 on:
@@ -64,7 +64,7 @@ jobs:
           path: .craft-contrib
           fetch-depth: 0
           persist-credentials: false
-      - uses: storytold/craft-common-actions/actions/house-rules@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+      - uses: storytold/craft-common-actions/actions/house-rules@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
         with:
           working-directory: ${{ inputs.working-directory }}
           source: .craft-contrib

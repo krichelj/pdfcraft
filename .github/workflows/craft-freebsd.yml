@@ -1,4 +1,4 @@
-# fork: storytold/craft-common-actions/.github/workflows/freebsd.yml at be5bc5fc0f00cc0e20023f0d64f077de13e9da32, converted for the own runners
+# fork: storytold/craft-common-actions/.github/workflows/freebsd.yml at b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9, converted for the own runners
 # by `cargo xtask fork-workflows` (docs/fork/upstream-workflows.md). Do not edit by hand.
 name: "FreeBSD"
 
@@ -99,11 +99,11 @@ jobs:
           persist-credentials: false
       - name: Check out craft-fonts
         if: inputs.craft-fonts-ref != ''
-        uses: storytold/craft-common-actions/actions/checkout-craft-fonts@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+        uses: storytold/craft-common-actions/actions/checkout-craft-fonts@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
         with:
           ref: ${{ inputs.craft-fonts-ref }}
       - name: Check out craft-i18n
-        uses: storytold/craft-common-actions/actions/checkout-craft-i18n@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+        uses: storytold/craft-common-actions/actions/checkout-craft-i18n@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
       # The architecture is interpolated into the guest's shell source below.
       - name: Validate the architecture
         env:
@@ -124,7 +124,7 @@ jobs:
       # The VM action apt-installs QEMU on the host: give it the mirrors outside ubuntu.com, and
       # drop the image's Microsoft source, which this job never installs from.
       - name: Configure apt mirrors
-        uses: storytold/craft-common-actions/actions/configure-apt-mirrors@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+        uses: storytold/craft-common-actions/actions/configure-apt-mirrors@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
       - name: Drop the Microsoft apt source
         run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       # The VM disk and the expanded Cargo cache share the hosted Linux filesystem.
@@ -321,7 +321,7 @@ jobs:
         id: cargo-cache
         continue-on-error: true
         timeout-minutes: 10
-        uses: storytold/craft-common-actions/actions/freebsd-cargo-cache@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+        uses: storytold/craft-common-actions/actions/freebsd-cargo-cache@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
         with:
           target: ${{ matrix.arch == 'aarch64' && 'aarch64-unknown-freebsd' || '' }}
           configuration: ${{ toJSON(inputs) }}
@@ -418,7 +418,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         if: inputs.run-package-check && matrix.arch != 'aarch64'
-        uses: storytold/craft-common-actions/actions/freebsd-cargo-cache@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+        uses: storytold/craft-common-actions/actions/freebsd-cargo-cache@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
         with:
           phase: package
           target: ${{ matrix.arch == 'aarch64' && 'aarch64-unknown-freebsd' || '' }}
@@ -484,7 +484,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && !cancelled() && !(failure() && steps.cargo-cache.outcome != 'success') && steps.cargo-cache.outputs.key != '' && steps.cargo-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 10
-        uses: storytold/craft-common-actions/actions/freebsd-cargo-cache@be5bc5fc0f00cc0e20023f0d64f077de13e9da32
+        uses: storytold/craft-common-actions/actions/freebsd-cargo-cache@b2726eb1defb6eccdfad920cc6988e1e3ec1c3c9
         with:
           phase: save
           target: ${{ matrix.arch == 'aarch64' && 'aarch64-unknown-freebsd' || '' }}
