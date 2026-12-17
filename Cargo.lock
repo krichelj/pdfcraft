@@ -6110,7 +6110,6 @@ dependencies = [
 name = "pdfcraft"
 version = "0.23.2-p1"
 dependencies = [
- "chrono",
  "craft",
  "craft-nightly",
  "craft-update",
@@ -6122,7 +6121,6 @@ dependencies = [
  "pdfcraft-engine",
  "pdfcraft-platform",
  "pdfcraft-ui-egui",
- "pdfcraft-updater",
  "pollster 1.0.1",
  "raw-window-handle",
  "rfd",
@@ -6677,18 +6675,6 @@ dependencies = [
  "winsafe",
  "xattr",
  "zeroize",
-]
-
-[[package]]
-name = "pdfcraft-updater"
-version = "0.23.2-p1"
-dependencies = [
- "eframe",
- "egui",
- "egui_kittest",
- "image",
- "log",
- "serde_json",
 ]
 
 [[package]]

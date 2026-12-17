@@ -47,6 +47,7 @@ mod compatibility_frame;
 mod compositor_gpu;
 #[cfg(target_os = "windows")]
 mod desktop_monitors;
+mod gh;
 mod launch_profile;
 mod nightly_session;
 mod process_identity;
@@ -719,9 +720,9 @@ fn app_creator<'a>(
             set_taskbar_icon(window);
         }
         app.update_source = Some(std::sync::Arc::new(updates::latest_release));
-        // Merge and update starts the fork's Sync upstream workflow with the GitHub CLI.
+        // The merge starts the fork's Sync upstream workflow with the GitHub CLI.
         app.sync_trigger = Some(std::sync::Arc::new(updates::trigger_sync));
-        // Install and relaunch (and Merge and update's waiting installer), when this runs from an
+        // Update and Restart (and the merge's waiting installer), when this runs from an
         // installed PdfCraft.app that carries the installer; otherwise the Updates dialog offers
         // the release page.
         let logs = settings_dir().or_else(|| eframe::storage_dir("PdfCraft")).map(|d| d.join("logs"));

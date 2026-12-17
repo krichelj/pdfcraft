@@ -9,17 +9,15 @@
 # copy installed here opens directly. The download is checked against the release's
 # SHA256SUMS.txt and the app's signature before anything in the Applications folder is replaced.
 #
-# PdfCraft's Help > Check for updates > Install and relaunch runs the copy inside the app bundle
+# PdfCraft's Help > Check for updates > Update and Restart runs the copy inside the app bundle
 # (Contents/Resources/install.sh) with PDFCRAFT_WAIT_PID set to the app's process: everything is
 # downloaded and checked while the app quits, the swap waits until it has, and a failure is shown
 # in an alert and the installed version opened again.
 #
 # Only this fork's builds are installed: the original PdfCraft's would replace the fork's changes.
-# When the original has a newer release, Check for updates > Merge and update starts the fork's
+# When the original has a newer release, Check for updates > Update and Restart starts the fork's
 # Sync upstream workflow (which merges it into the fork, tests it and releases <its version>-p1)
-# and opens PdfCraft Updater (Contents/Helpers), which shows the merge's stages and then runs this
-# script with PDFCRAFT_VERSION set to that release. A bundle without the helper runs this script
-# with PDFCRAFT_AWAIT_BASE set to that version instead: it waits until the fork's
+# and runs this script with PDFCRAFT_AWAIT_BASE set to that version: it waits until the fork's
 # latest release is built on it, then always asks whether to install it now (Later, or no answer
 # within an hour, leaves everything as it is; Check for updates offers the release afterwards).
 #
@@ -36,8 +34,7 @@
 #      PDFCRAFT_AWAIT_SECS   how long to wait for that release (default 21600, six hours)
 #      PDFCRAFT_AWAIT_POLL   seconds between looks at the latest release (default 60)
 #      PDFCRAFT_LOCK         the installers' lock (default: $TMPDIR/pdfcraft-installer.lock, per user)
-# Lines starting "==> " are the stages PdfCraft Updater shows (apps/pdfcraft-updater/src/stages.rs
-# Local::feed): keep their wording.
+# Lines starting "==> " are the stages, as the app's update log keeps them.
 set -euo pipefail
 REPO=krichelj/pdfcraft
 APPS="${PDFCRAFT_APPS:-/Applications}"
@@ -131,7 +128,7 @@ latest() {
 
 version="${PDFCRAFT_VERSION:-}"
 if [ -n "$AWAIT_BASE" ]; then
-  # A second Merge and update, or one while an update installs, adds nothing.
+  # A second merge, or one while an update installs, adds nothing.
   if ! take_lock 0; then
     echo "==> another installer (pid $(lock_holder)) is already running; nothing to do"
     exit 0
@@ -201,7 +198,7 @@ if [ "$(installed_version)" = "$version" ]; then
 fi
 
 if [ -n "$AWAIT_BASE" ]; then
-  # Hours may have passed since Merge and update: always ask, and only quit PdfCraft on a yes.
+  # Hours may have passed since the merge: always ask, and only quit PdfCraft on a yes.
   running=""
   if pgrep -xq PdfCraft; then running=1; fi
   then_what="PdfCraft opens when it is in place."
@@ -221,7 +218,7 @@ fi
 if [ -z "$WAIT_PID" ] && pgrep -xq PdfCraft; then
   echo "==> Quitting PdfCraft"
   osascript -e 'tell application "PdfCraft" to quit' >/dev/null 2>&1 || true
-  # As long as Install and relaunch waits: the user may be saving work in a Save panel.
+  # As long as Update and Restart waits: the user may be saving work in a Save panel.
   waited=0
   while pgrep -xq PdfCraft; do
     [ "$waited" -lt "${PDFCRAFT_WAIT_SECS:-3600}" ] || die "PdfCraft is still running, so $version wasn't installed; quit it and update again"

@@ -4,24 +4,19 @@ description = "PdfCraft desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-# Never published to crates.io; lets it use the fork-only pdfcraft-updater by path alone, with no
-# workspace entry that a sync of upstream's root Cargo.toml would drop (cargo-deny wildcards).
+# Never published to crates.io.
 publish = false
 
 [lints]
 workspace = true
 
 [dependencies]
-# The updater helper's log timestamp goes through chrono (no hand-rolled calendar code).
-chrono = { workspace = true }
 # Help ▸ Check for updates (issue #28): one HTTPS request to GitHub, over rustls with the OS's
 # trusted roots. No bundled root list (webpki-roots and webpki-root-certs are CDLA-licensed).
 # The fork's own update flow (src/updates.rs): upstream replaced it with craft-update in 0.14.0.
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring"] }
 rustls-native-certs = "0.8"
 pdfcraft-ui-egui = { workspace = true }
-# The fork's updater app: its command line, the GitHub CLI and the stages (Help > Check for updates).
-pdfcraft-updater = { path = "../pdfcraft-updater" }
 # The framework, through its facade (contract head): host, platform, automation, pages and quit,
 # and the UI runtime and window policy the window is installed with.
 craft = { workspace = true, features = ["platform", "automation", "pages", "quit", "ui", "window"] }

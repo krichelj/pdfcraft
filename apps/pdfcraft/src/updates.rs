@@ -4,10 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub use crate::gh::trigger_sync;
+use crate::gh::{INSTALLER_LOCK, alive};
 use pdfcraft_ui_egui::updates::{Install, Latest, RELEASES_PAGE, Release, UPSTREAM_RELEASES_PAGE};
-pub use pdfcraft_updater::gh::trigger_sync;
-use pdfcraft_updater::gh::{INSTALLER_LOCK, alive};
-use pdfcraft_updater::stages::Mode;
 
 // The fork's releases (krichelj/pdfcraft), not upstream's: see `RELEASES_PAGE`. The page, not
 // the REST API: GitHub allows 60 anonymous API requests an hour per address, which everyone on a
@@ -124,7 +123,7 @@ fn upstream_base(tag: &str) -> Result<&str, String> {
     Ok(base)
 }
 
-/// Help ▸ Check for updates ▸ Install and relaunch, and Merge and update: the installer that ships
+/// Help ▸ Check for updates ▸ Update and Restart, and the merge: the installer that ships
 /// inside the app bundle (`PdfCraft.app/Contents/Resources/install.sh`, from
 /// packaging/macos/install.sh). It downloads the fork's release with curl (so macOS doesn't
 /// quarantine it), checks it against the release's SHA256SUMS.txt and its signature, and swaps the
@@ -139,14 +138,7 @@ pub struct Installer {
     /// The installers' lock (`PDFCRAFT_LOCK`): a symbolic link to the running installer's
     /// process id, so one installer runs at a time and this app can tell one is pending.
     lock: PathBuf,
-    /// PdfCraft Updater (`Contents/Helpers/PdfCraft Updater.app`), which shows each stage of the
-    /// update in its own window. A bundle without it runs the installer hidden, as before.
-    updater: Option<PathBuf>,
 }
-
-/// How far before Merge and update's click the Sync upstream run it started may be dated:
-/// GitHub stamps the run when it queues it, and clocks differ a little.
-const SINCE_MARGIN: chrono::TimeDelta = chrono::TimeDelta::seconds(120);
 
 impl Installer {
     /// The bundled installer, when `exe` (the running binary) is `…/PdfCraft.app/Contents/MacOS/…`
@@ -164,30 +156,11 @@ impl Installer {
             // The same path install.sh uses by default ($TMPDIR is per user on macOS), so the
             // curl one-liner and the app's installers share one lock.
             lock: std::env::temp_dir().join(INSTALLER_LOCK),
-            updater: Some(contents.join("Helpers").join(pdfcraft_updater::HELPER_APP))
-                .filter(|a| a.join("Contents").join("MacOS").join("pdfcraft-updater").is_file()),
         })
     }
 
-    /// The command that opens PdfCraft Updater for `what` as an app of its own (`open -a`), so it
-    /// keeps running when PdfCraft quits. `pid` is this app's process, `now` the click's time.
-    fn updater_command(&self, updater: &Path, what: &Install, pid: u32, now: chrono::DateTime<chrono::Utc>) -> Result<std::process::Command, String> {
-        let mode = match what {
-            Install::Release(tag) => Mode::Install { version: tag_version(tag)?.to_string() },
-            Install::AfterMerge(tag) => {
-                let since = now.checked_sub_signed(SINCE_MARGIN).unwrap_or(now);
-                Mode::Merge { base: upstream_base(tag)?.to_string(), since: since.format("%Y-%m-%dT%H:%M:%SZ").to_string() }
-            }
-        };
-        let wait_pid = matches!(what, Install::Release(_)).then_some(pid);
-        let args = pdfcraft_updater::args::Args { mode, wait_pid, installer: self.script.clone(), apps: self.apps.clone(), log: self.log.clone() };
-        let mut c = std::process::Command::new("/usr/bin/open");
-        c.arg("-a").arg(updater).arg("--args").args(args.to_args()).stdin(std::process::Stdio::null());
-        Ok(c)
-    }
-
-    /// The installer's command. Install and relaunch passes the release and this app's `pid`,
-    /// whose exit the installer waits for before it replaces anything. Merge and update passes
+    /// The installer's command. Update and Restart passes the release and this app's `pid`,
+    /// whose exit the installer waits for before it replaces anything. The merge passes
     /// the original PdfCraft's version the fork's next release must be built on; the installer
     /// waits for that release and asks before quitting the app.
     fn command(&self, what: &Install, pid: u32) -> Result<std::process::Command, String> {
@@ -200,28 +173,15 @@ impl Installer {
         Ok(c)
     }
 
-    /// Whether an installer is running: Install and relaunch, or Merge and update's installer
+    /// Whether an installer is running: Update and Restart, or the merge's installer
     /// waiting for its release. The Updates dialog offers no second installer meanwhile.
     pub fn busy(&self) -> bool {
-        let updater_lock = self.lock.with_file_name(pdfcraft_updater::UPDATER_LOCK);
-        [&self.lock, &updater_lock].iter().any(|lock| {
-            let Ok(target) = std::fs::read_link(lock) else { return false };
-            target.to_string_lossy().parse::<u32>().is_ok_and(alive)
-        })
+        let Ok(target) = std::fs::read_link(&self.lock) else { return false };
+        target.to_string_lossy().parse::<u32>().is_ok_and(alive)
     }
 
     /// Start the installer in the background; it outlives this app.
     pub fn start(&self, what: &Install) -> Result<(), String> {
-        if let Some(updater) = &self.updater {
-            let mut c = self.updater_command(updater, what, std::process::id(), chrono::Utc::now())?;
-            // `open` hands the app to Launch Services and returns at once.
-            let status = c.status().map_err(|e| format!("couldn't open PdfCraft Updater ({e})"))?;
-            if !status.success() {
-                return Err(format!("couldn't open PdfCraft Updater (open exited with {status})"));
-            }
-            log::info!("update ({what:?}): PdfCraft Updater opened; installer output in {}", self.log.display());
-            return Ok(());
-        }
         let mut c = self.command(what, std::process::id())?;
         if let Some(dir) = self.log.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("couldn't create {} ({e})", dir.display()))?;
@@ -292,12 +252,6 @@ mod tests {
         let i = Installer::bundled(&exe, logs).expect("inside PdfCraft.app with its installer");
         assert_eq!(i.apps, root.join("Applications"));
         assert_eq!(i.log, logs.join("update.log"));
-        assert_eq!(i.updater, None, "no helper app in this bundle");
-        let helper = root.join("Applications/PdfCraft.app/Contents/Helpers/PdfCraft Updater.app/Contents/MacOS");
-        std::fs::create_dir_all(&helper).unwrap();
-        std::fs::write(helper.join("pdfcraft-updater"), b"").unwrap();
-        let with = Installer::bundled(&exe, logs).unwrap();
-        assert_eq!(with.updater, Some(root.join("Applications/PdfCraft.app/Contents/Helpers/PdfCraft Updater.app")));
         let (root2, exe2) = bundle("no-script", false);
         assert_eq!(Installer::bundled(&exe2, logs), None, "a bundle without install.sh");
         assert_eq!(Installer::bundled(Path::new("/usr/local/bin/pdfcraft"), logs), None, "not a bundle");
@@ -318,31 +272,6 @@ mod tests {
             apps: "/A".into(),
             log: "/l/update.log".into(),
             lock: "/t/pdfcraft-installer.lock".into(),
-            updater: None,
-        }
-    }
-
-    #[test]
-    fn the_updater_is_opened_as_its_own_app_with_what_to_follow() {
-        use chrono::TimeZone;
-        let i = installer();
-        let app = Path::new("/A/PdfCraft.app/Contents/Helpers/PdfCraft Updater.app");
-        let now = chrono::Utc.with_ymd_and_hms(2026, 11, 12, 21, 15, 0).unwrap();
-        let c = i.updater_command(app, &Install::AfterMerge("v0.21.1".into()), 4242, now).unwrap();
-        assert_eq!(c.get_program(), "/usr/bin/open");
-        let a: Vec<_> = c.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(a[..3], ["-a", "/A/PdfCraft.app/Contents/Helpers/PdfCraft Updater.app", "--args"]);
-        let parsed = pdfcraft_updater::args::Args::parse(c.get_args().skip(3).map(std::ffi::OsStr::to_os_string)).unwrap();
-        // The run the click starts is found from two minutes before it; nothing waits for PdfCraft.
-        assert_eq!(parsed.mode, Mode::Merge { base: "0.21.1".into(), since: "2026-11-12T21:13:00Z".into() });
-        assert_eq!(parsed.wait_pid, None);
-        assert_eq!(parsed.installer, Path::new("/A/PdfCraft.app/Contents/Resources/install.sh"));
-        let c = i.updater_command(app, &Install::Release("v0.21.1-p1".into()), 4242, now).unwrap();
-        let parsed = pdfcraft_updater::args::Args::parse(c.get_args().skip(3).map(std::ffi::OsStr::to_os_string)).unwrap();
-        assert_eq!(parsed.mode, Mode::Install { version: "0.21.1-p1".into() });
-        assert_eq!(parsed.wait_pid, Some(4242), "Install and relaunch waits for PdfCraft to quit");
-        for bad in [Install::Release("$(id)".into()), Install::AfterMerge("v0.21".into())] {
-            assert!(i.updater_command(app, &bad, 1, now).is_err(), "{bad:?}");
         }
     }
 
@@ -400,11 +329,6 @@ mod tests {
         std::fs::remove_file(&lock).unwrap();
         std::os::unix::fs::symlink("not-a-pid", &lock).unwrap();
         assert!(!i.busy(), "a lock that names no process");
-        // PdfCraft Updater following a merge holds its own lock beside the installers'.
-        let updater_lock = dir.join(pdfcraft_updater::UPDATER_LOCK);
-        std::os::unix::fs::symlink(std::process::id().to_string(), &updater_lock).unwrap();
-        assert!(i.busy(), "a live updater");
-        std::fs::remove_file(&updater_lock).unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 
