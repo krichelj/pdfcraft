@@ -32,7 +32,7 @@ const PLACEHOLDER: &str = "TODO";
 /// On every release page, between the summary and the generated part.
 const INSTALL: &str = r#"## Install on a Mac with Apple silicon
 
-Run this in Terminal. It downloads this release, checks it against `SHA256SUMS.txt`, and puts PdfCraft in Applications; run it again to update. From 0.8.0-p2 on, Help > Check for updates > Install and relaunch does the same from inside the app.
+Run this in Terminal. It downloads this release, checks it against `SHA256SUMS.txt`, and puts PdfCraft in Applications; run it again to update. From 0.8.0-p2 on, Help > Check for updates > Update and Restart does the same from inside the app.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/krichelj/pdfcraft/main/packaging/macos/install.sh | bash

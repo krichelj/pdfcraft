@@ -1,6 +1,6 @@
-//! The GitHub CLI (`gh`) with the user's own sign-in, and running a program with a deadline.
-//! Shared by PdfCraft (Merge and update starts the Sync upstream workflow) and the updater (which
-//! follows the workflow, its pull request, checks and release).
+//! The GitHub CLI (`gh`) with the user's own sign-in, and running a program with a deadline:
+//! Help ▸ Check for updates starts the fork's Sync upstream workflow with it when the original
+//! PdfCraft is ahead.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ pub const SYNC_WORKFLOW: &str = "sync-upstream.yml";
 /// How long the GitHub CLI may take to find itself or start the workflow.
 const GH_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Merge and update: start the fork's Sync upstream workflow with the GitHub CLI and the user's
+/// The merge: start the fork's Sync upstream workflow with the GitHub CLI and the user's
 /// own sign-in (`gh auth login`). Runs on the dialog's background thread.
 pub fn trigger_sync() -> Result<(), String> {
     GitHubCli::locate()?.run_sync(GH_TIMEOUT)
@@ -68,19 +68,6 @@ impl GitHubCli {
     pub fn locate() -> Result<GitHubCli, String> {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         GitHubCli::find(&GitHubCli::usual_places(home.as_deref()), Path::new("/bin/zsh"))
-    }
-
-    /// `gh api <path>`: GitHub's REST API with the user's sign-in, parsed as JSON. `path` is
-    /// built by this crate (never from a response), relative to `https://api.github.com/`.
-    pub fn api(&self, path: &str, timeout: Duration) -> Result<serde_json::Value, String> {
-        let mut c = std::process::Command::new(&self.program);
-        c.args(["api", "-H", "Accept: application/vnd.github+json", path]).stdin(std::process::Stdio::null());
-        let out = run_for(c, timeout)?;
-        if !out.status.success() {
-            let said: String = String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect();
-            return Err(if said.is_empty() { format!("gh api {path} exited with {}", out.status) } else { format!("gh: {said}") });
-        }
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("GitHub's answer to {path} isn't JSON ({e})"))
     }
 
     pub fn run_sync(&self, timeout: Duration) -> Result<(), String> {

@@ -8,15 +8,26 @@
 //! without an installer the dialog offers the release page's download.
 //!
 //! Only the fork's builds are installed: the original PdfCraft's (storytold/pdfcraft) would replace
-//! the fork's changes. When the original is ahead of the fork, the dialog offers Merge and update
-//! instead: it starts the fork's Sync upstream workflow, which merges the new version into the
+//! the fork's changes. When the original is ahead of the fork, Update and Restart merges it
+//! first: it starts the fork's Sync upstream workflow, which merges the new version into the
 //! fork, tests it and releases `<version>-p1`, and starts the installer waiting for that release.
 //! The fork also checks once at start, quietly: the dialog opens only when there is something to
 //! offer (`check_for_updates_quietly`; the owner's decision for krichelj/pdfcraft).
+//!
+//! The window is upstream's (`craft::update`'s `UpdateCheckDialog` on the app's dialog host;
+//! the owner, 2026-12-17). Upstream's installer behind it is not used: it installs only apps
+//! signed by upstream's Apple developer team, and the fork's builds are ad-hoc signed. The fork's
+//! earlier window and its PdfCraft Updater helper app are kept on the branch
+//! `archive/fork-updater-window`.
 
 use std::sync::Arc;
 
-use egui::{Align, Layout};
+#[cfg(not(target_arch = "wasm32"))]
+use craft::ui::dialog::DialogResult;
+#[cfg(not(target_arch = "wasm32"))]
+use craft::update::stack_dialogs::{CheckChoice, UpdateCheckDialog};
+#[cfg(not(target_arch = "wasm32"))]
+use craft::update::updater::Status;
 
 use crate::PdfCraftApp;
 
@@ -25,7 +36,7 @@ use crate::PdfCraftApp;
 pub const RELEASES_PAGE: &str = "https://github.com/krichelj/pdfcraft/releases";
 
 /// Where the original PdfCraft (storytold/pdfcraft) lists its releases. A newer one there is
-/// merged into the fork (Merge and update), never installed over it.
+/// merged into the fork (the merge), never installed over it.
 pub const UPSTREAM_RELEASES_PAGE: &str = "https://github.com/storytold/pdfcraft/releases";
 
 /// The fork's Sync upstream workflow, where its Run workflow button is (when the GitHub CLI can't
@@ -82,13 +93,12 @@ pub type UpdateSource = Arc<dyn Fn() -> Result<Latest, String> + Send + Sync>;
 /// What the installer is asked to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Install {
-    /// Install and relaunch: the fork's release with this tag (`v0.8.0-p1`). The installer
+    /// Update and Restart: the fork's release with this tag (`v0.8.0-p1`). The installer
     /// downloads and checks it, waits for this app to quit, puts it in place and opens it.
     Release(String),
-    /// Merge and update: follow the fork's merge of the original PdfCraft's version with this tag
+    /// The merge: follow the fork's merge of the original PdfCraft's version with this tag
     /// (`v0.12.0`) to the release built on it, then install it. The app keeps running meanwhile.
-    /// An installed app opens PdfCraft Updater (apps/pdfcraft-updater) for both, which shows each
-    /// stage in its own window and outlives this app.
+    /// The installer (packaging/macos/install.sh) outlives this app.
     AfterMerge(String),
 }
 
@@ -96,7 +106,7 @@ pub enum Install {
 /// right away, asking about unsaved work.
 pub type UpdateInstaller = Arc<dyn Fn(&Install) -> Result<(), String> + Send + Sync>;
 
-/// Whether an installer is already running: Install and relaunch, or Merge and update's installer
+/// Whether an installer is already running: Update and Restart, or the merge's installer
 /// waiting for its release. Asked when a check finishes; the dialog then offers no second one.
 pub type InstallerBusy = Arc<dyn Fn() -> bool + Send + Sync>;
 
@@ -146,7 +156,7 @@ pub(crate) enum Check {
     Done(Result<Latest, String>),
 }
 
-/// Where Merge and update is.
+/// Where the merge is.
 #[derive(Default)]
 pub(crate) enum Merge {
     #[default]
@@ -171,8 +181,10 @@ pub(crate) struct Updates {
     /// An installer is running (asked when the check finished, or started from here since).
     pub(crate) busy: bool,
     /// The window's context, kept by `update_logic` each frame (upstream's app no longer holds
-    /// one): background threads repaint through it, and Install and relaunch closes the window.
+    /// one): background threads repaint through it, and Update and Restart closes the window.
     pub(crate) ctx: Option<egui::Context>,
+    /// Whether the open check dialog was made to offer Update and Restart (else Download).
+    pub(crate) dialog_installs: Option<bool>,
 }
 
 impl Updates {
@@ -268,7 +280,7 @@ impl PdfCraftApp {
         }
     }
 
-    /// Install and relaunch: start the installer for the fork's release `version`, then quit
+    /// Update and Restart: start the installer for the fork's release `version`, then quit
     /// (asking about unsaved work, like the close button). If the installer can't start, the
     /// dialog says why.
     fn install_update(&mut self, version: &str) {
@@ -286,7 +298,7 @@ impl PdfCraftApp {
         }
     }
 
-    /// Merge and update: start the fork's Sync upstream workflow for the original PdfCraft's
+    /// The merge: start the fork's Sync upstream workflow for the original PdfCraft's
     /// `upstream` tag (in the background), then the installer that waits for its release.
     fn merge_update(&mut self, upstream: &str) {
         self.updates.install_error = None;
@@ -326,194 +338,147 @@ impl PdfCraftApp {
     }
 }
 
-/// A dialog button; the primary one is filled with the accent colour.
-fn pill(ui: &mut egui::Ui, label: &str, primary: bool) -> egui::Response {
-    let b = egui::Button::new(label).corner_radius(14.0).min_size(egui::vec2(72.0, 28.0));
-    let b = if primary { b.fill(ui.visuals().selection.bg_fill) } else { b };
-    ui.add(b)
+/// What upstream's check-result dialog (`craft::update`'s `UpdateCheckDialog`) is told to show.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Shown {
+    pub(crate) status: Status,
+    /// The release on offer: the fork's to install, or the original PdfCraft's to merge.
+    pub(crate) available: Option<Release>,
+    /// The install buttons wait: an installer is running, or the merge is being started.
+    pub(crate) installing: bool,
+    pub(crate) message: Option<String>,
+    /// Whether the dialog offers Update and Restart (else Download): a merge needs no installer
+    /// here, an install does.
+    pub(crate) self_updating: bool,
 }
 
-/// The Updates dialog.
-pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
-    if !app.updates.open {
-        return;
-    }
-    let muted = ctx.global_style().visuals.weak_text_color();
-    let text = ctx.global_style().visuals.text_color();
-    let current = env!("CARGO_PKG_VERSION");
-    let mut close = false;
-    let mut open: Option<String> = None;
-    let mut download: Option<String> = None;
-    // The fork's newer release's tag, when this app can install it itself.
-    let mut installable: Option<String> = None;
-    let mut install: Option<String> = None;
-    // The original PdfCraft's tag the dialog offers to merge into the fork.
-    let mut mergeable: Option<String> = None;
-    let mut merge: Option<String> = None;
-    // The workflow couldn't be started from here: offer its page instead.
-    let mut workflow_page = false;
-    // Merge and update was chosen: the note about what happens before choosing no longer applies.
-    let mut merging = false;
-    let can_install = app.update_installer.is_some();
-    let modal = egui::Modal::new(egui::Id::unique("updates")).show(ctx, |ui| {
-        ui.set_width(420.0);
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(tl!("Check for updates")).size(16.0).strong());
-        });
-        ui.add_space(8.0);
-        match &app.updates.check {
-            Check::Idle => {
-                ui.label(tl!("No check has run yet."));
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            Check::Running(_) => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(tl!("Checking for a newer version…"));
-                });
-            }
-            Check::Done(Ok(latest)) => match latest.offer(current) {
-                Offer::Install(r) if app.updates.busy && can_install => {
-                    // One installer at a time: the running one asks before it installs anything.
-                    let version = r.version.trim_start_matches(['v', 'V']);
-                    ui.label(egui::RichText::new(crate::i18n::fmt(tl!("PdfCraft {v} is available."), &[("v", version)])).strong());
-                    ui.label(
-                        egui::RichText::new(tl!(
-                            "Another update is already in progress or waiting for its release. Its installer asks you before it installs anything."
-                        ))
-                        .color(muted),
-                    );
-                    download = Some(r.url.clone());
-                }
-                Offer::Install(r) => {
-                    let version = r.version.trim_start_matches(['v', 'V']);
-                    ui.label(egui::RichText::new(crate::i18n::fmt(tl!("PdfCraft {v} is available."), &[("v", version)])).strong());
-                    let how = if can_install {
-                        tl!("You have version {c}. Install and relaunch downloads the new version, checks it, and reopens PdfCraft.")
-                    } else {
-                        tl!("You have version {c}. Download the new version from its release page.")
-                    };
-                    ui.label(egui::RichText::new(crate::i18n::fmt(how, &[("c", current)])).color(muted));
-                    download = Some(r.url.clone());
-                    if can_install {
-                        installable = Some(r.version.clone());
-                    }
-                }
-                Offer::Merge(r) => {
-                    let version = r.version.trim_start_matches(['v', 'V']);
-                    ui.label(egui::RichText::new(crate::i18n::fmt(tl!("The original PdfCraft {v} is available."), &[("v", version)])).strong());
-                    match &app.updates.merge {
-                        #[cfg(not(target_arch = "wasm32"))]
-                        Merge::Starting(..) => {
-                            merging = true;
-                            ui.horizontal(|ui| {
-                                ui.spinner();
-                                ui.label(tl!("Starting the merge…"));
-                            });
-                        }
-                        Merge::Started { upstream, trigger_error } if *upstream == r.version => {
-                            merging = true;
-                            if let Some(e) = trigger_error {
-                                ui.label(crate::i18n::fmt(tl!("Couldn't start the merge: {e}"), &[("e", e)]));
-                                workflow_page = true;
-                            } else {
-                                ui.label(
-                                    egui::RichText::new(crate::i18n::fmt(
-                                        tl!("Merging PdfCraft {v} into your fork. When the fork's release is out, PdfCraft offers the update; you can keep working."),
-                                        &[("v", version)],
-                                    ))
-                                    .color(muted),
-                                );
-                            }
-                        }
-                        _ => {
-                            ui.label(
-                                egui::RichText::new(crate::i18n::fmt(
-                                    tl!("You have version {c}. Merge and update merges it into your fork on your build machines and runs the tests; the fork's new release follows."),
-                                    &[("c", current)],
-                                ))
-                                .color(muted),
-                            );
-                            mergeable = Some(r.version.clone());
-                        }
-                    }
-                }
-                Offer::UpToDate => {
-                    ui.label(crate::i18n::fmt(tl!("PdfCraft {c} is up to date."), &[("c", current)]));
-                }
+#[cfg(not(target_arch = "wasm32"))]
+impl Updates {
+    /// The dialog's state for an app at version `current`; `can_install` says whether this copy
+    /// can install a release itself (an installed macOS app bundle).
+    pub(crate) fn shown(&self, current: &str, can_install: bool) -> Shown {
+        let plain = |status| Shown { status, available: None, installing: false, message: None, self_updating: true };
+        let offer = match &self.check {
+            Check::Idle => return plain(Status::Idle),
+            Check::Running(_) => return plain(Status::Checking),
+            Check::Done(Err(e)) => return plain(Status::Failed(e.clone())),
+            Check::Done(Ok(latest)) => latest.offer(current),
+        };
+        let install_error = self.install_error.as_ref().map(|e| crate::i18n::fmt(tl!("Couldn't start the update: {e}"), &[("e", e)]));
+        match offer {
+            Offer::UpToDate => plain(Status::UpToDate),
+            // One installer at a time: the running one asks before it installs anything.
+            Offer::Install(r) if self.busy && can_install => Shown {
+                status: Status::Installing,
+                available: Some(r),
+                installing: true,
+                message: Some(
+                    tl!("Another update is already in progress or waiting for its release. Its installer asks you before it installs anything.").to_string(),
+                ),
+                self_updating: true,
             },
-            Check::Done(Err(e)) => {
-                ui.label(crate::i18n::fmt(tl!("Couldn't check for updates: {e}"), &[("e", &e.to_string())]));
-                ui.label(
-                    egui::RichText::new(crate::i18n::fmt(
-                        tl!("You have version {c}. All releases are listed at {page}."),
-                        &[("c", current), ("page", RELEASES_PAGE)],
-                    ))
-                    .color(muted),
-                );
-            }
-        }
-        if let Some(e) = &app.updates.install_error {
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Couldn't start the update: {e}"), &[("e", e)])).color(text));
-        }
-        if !merging {
-            ui.add_space(10.0);
-            let note = if mergeable.is_some() {
-                tl!("Asks GitHub for the latest releases. Nothing is merged or installed until you choose Merge and update.")
-            } else if installable.is_some() {
-                tl!("Asks GitHub for the latest release. Nothing is downloaded or installed until you choose Install and relaunch.")
-            } else {
-                tl!("Asks GitHub for the latest release. Nothing is downloaded or installed automatically.")
-            };
-            ui.label(egui::RichText::new(note).color(muted).small());
-        }
-        ui.add_space(12.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if let Some(upstream) = mergeable.take() {
-                let go = pill(ui, tl!("Merge and update"), true).clicked();
-                close = pill(ui, tl!("Later"), false).clicked();
-                merge = go.then_some(upstream);
-            } else if let Some(release) = installable.take() {
-                let go = pill(ui, tl!("Install and relaunch"), true).clicked();
-                close = pill(ui, tl!("Later"), false).clicked();
-                download = None;
-                install = go.then_some(release);
-            } else if let Some(url) = download.take() {
-                let get = pill(ui, tl!("Download"), true).clicked();
-                let later = pill(ui, tl!("Later"), false).clicked();
-                close = get || later;
-                open = get.then_some(url);
-            } else if workflow_page {
-                let go = pill(ui, tl!("Open the workflow page"), true).clicked();
-                close = pill(ui, tl!("Close"), false).clicked() || go;
-                open = go.then(|| SYNC_WORKFLOW_PAGE.to_string());
-            } else if pill(ui, tl!("Close"), true).clicked() {
-                close = true;
-            }
-        });
-    });
-    if modal.should_close() {
-        close = true;
-        open = None;
-        install = None;
-        merge = None;
-    }
-    if let Some(version) = install {
-        app.install_update(&version);
-        return;
-    }
-    if let Some(upstream) = merge {
-        app.merge_update(&upstream);
-        return;
-    }
-    if close {
-        app.updates.open = false;
-        if let Some(url) = open {
-            app.open_url(&url);
+            Offer::Install(r) => Shown { status: Status::UpToDate, available: Some(r), installing: false, message: install_error, self_updating: can_install },
+            Offer::Merge(r) => match &self.merge {
+                Merge::Starting(..) => Shown { status: Status::Installing, available: Some(r), installing: true, message: None, self_updating: true },
+                Merge::Started { upstream, trigger_error: Some(e) } if *upstream == r.version => plain(Status::Failed(crate::i18n::fmt(
+                    tl!("Couldn't start the merge: {e}. Start the Sync upstream workflow at {page}."),
+                    &[("e", e), ("page", SYNC_WORKFLOW_PAGE)],
+                ))),
+                // The merge runs on the build machines and the installer waits for its release:
+                // the app stays usable meanwhile.
+                Merge::Started { upstream, trigger_error: None } if *upstream == r.version => match install_error {
+                    Some(e) => plain(Status::Failed(e)),
+                    None => plain(Status::Installing),
+                },
+                _ => Shown {
+                    status: Status::UpToDate,
+                    available: Some(r),
+                    installing: false,
+                    self_updating: true,
+                    message: install_error.or_else(|| {
+                        Some(
+                            tl!("This is the original PdfCraft's version. Updating merges it into your fork on your build machines and runs the tests; the fork's new release follows.")
+                                .to_string(),
+                        )
+                    }),
+                },
+            },
         }
     }
 }
+
+/// The release as upstream's dialog reads it: its version, and its page for Release Notes.
+#[cfg(not(target_arch = "wasm32"))]
+fn offered(r: &Release) -> craft::update::Release {
+    craft::update::Release {
+        tag: r.version.clone(),
+        version: craft::update::parse_version(&r.version),
+        html_url: r.url.clone(),
+        ..Default::default()
+    }
+}
+
+/// Carries out the answer to the dialog.
+#[cfg(not(target_arch = "wasm32"))]
+fn answer(app: &mut PdfCraftApp, choice: CheckChoice) {
+    let offer = match &app.updates.check {
+        Check::Done(Ok(latest)) => latest.offer(env!("CARGO_PKG_VERSION")),
+        _ => Offer::UpToDate,
+    };
+    match (choice, offer) {
+        (CheckChoice::CheckNow | CheckChoice::CheckAgain, _) => app.start_update_check(false),
+        (CheckChoice::Update, Offer::Install(r)) => app.install_update(&r.version),
+        (CheckChoice::Update, Offer::Merge(r)) => app.merge_update(&r.version),
+        (CheckChoice::Download, Offer::Install(r) | Offer::Merge(r)) => {
+            app.updates.open = false;
+            app.open_url(&r.url);
+        }
+        // Close, and any answer the state no longer offers.
+        _ => app.updates.open = false,
+    }
+}
+
+/// Keeps upstream's check-result dialog on the app's dialog host while the fork's Updates state
+/// is open, feeds it, and carries out its answer.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
+    match app.dialogs.take::<UpdateCheckDialog>() {
+        Some(DialogResult::Ok(choice)) => answer(app, choice),
+        // The dialog host sends Cancel when it closes a dialog from outside (Escape).
+        Some(DialogResult::Cancel) => app.updates.open = false,
+        _ => {}
+    }
+    if !app.updates.open {
+        if app.dialogs.is_open::<UpdateCheckDialog>() {
+            app.dialogs.cancel::<UpdateCheckDialog>(ctx);
+            let _ = app.dialogs.take::<UpdateCheckDialog>();
+        }
+        return;
+    }
+    let current = env!("CARGO_PKG_VERSION");
+    let can_install = app.update_installer.is_some();
+    let shown = app.updates.shown(current, can_install);
+    // The dialog is told whether it installs only when it is made: a change makes a new one.
+    if app.updates.dialog_installs != Some(shown.self_updating) && app.dialogs.is_open::<UpdateCheckDialog>() {
+        app.dialogs.cancel::<UpdateCheckDialog>(ctx);
+        let _ = app.dialogs.take::<UpdateCheckDialog>();
+    }
+    if !app.dialogs.is_open::<UpdateCheckDialog>() {
+        app.dialogs.open(UpdateCheckDialog::new(current).with_self_updating(shown.self_updating));
+        app.updates.dialog_installs = Some(shown.self_updating);
+    }
+    if let Some(dialog) = app.dialogs.get_mut::<UpdateCheckDialog>() {
+        dialog.set_status(shown.status);
+        dialog.set_available(shown.available.as_ref().map(offered));
+        dialog.set_installing(shown.installing);
+        dialog.set_message(shown.message);
+    }
+}
+
+/// Without `craft::update` the web build has no dialog: its check opens the releases page.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn dialog(_app: &mut PdfCraftApp, _ctx: &egui::Context) {}
 
 /// Upstream's API that the fork's own code does not use: added by the sync so upstream's
 /// callers compile.

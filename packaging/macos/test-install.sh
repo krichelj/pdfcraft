@@ -99,7 +99,7 @@ V=0.8.0-p1
 ZIP="pdfcraft-$V-macos-aarch64.zip"
 release "$V" new
 REL="$SERVE/krichelj/pdfcraft/releases/download/v$V"
-# The fork's release built on the original PdfCraft 0.12.0 (what Merge and update waits for).
+# The fork's release built on the original PdfCraft 0.12.0 (what the merge waits for).
 release 0.12.0-p1 merged
 
 export STUB_SERVE="$SERVE" STUB_LOG="$T/log" PDFCRAFT_NO_OPEN=1 TMPDIR="$T/tmp"
@@ -175,7 +175,7 @@ check "  and keeps the old copy" app_says "$T/apps" old
 fresh
 check "refuses a release without the macOS zip" run missing refuse "$T/apps" PDFCRAFT_VERSION="9.9.9"
 
-# Install and relaunch: the app starts the installer with its pid, then quits.
+# Update and Restart: the app starts the installer with its pid, then quits.
 fresh
 sleep 2 &
 app=$!
@@ -197,7 +197,7 @@ check "  and opens the installed copy again" grep -q "^open $T/apps/PdfCraft.app
 fresh
 cp "$REL/$ZIP" "$T/good.zip"
 printf 'x' >>"$REL/$ZIP"
-check "a bad download after Install and relaunch" run relaunch-bad refuse "$T/apps" PDFCRAFT_WAIT_PID=999999999 PDFCRAFT_NO_OPEN=0
+check "a bad download after Update and Restart" run relaunch-bad refuse "$T/apps" PDFCRAFT_WAIT_PID=999999999 PDFCRAFT_NO_OPEN=0
 cp "$T/good.zip" "$REL/$ZIP"
 check "  keeps the old copy" app_says "$T/apps" old
 check "  says why in an alert" grep -q '^osascript .*display alert' "$T/log"
@@ -212,7 +212,7 @@ check "ignores a request for the original PdfCraft's build" run upstream ok "$T/
 check "  and installs the fork's" app_says "$T/apps" new
 check "  from the fork's releases only" bash -c "! grep -q 'storytold' '$T/log'"
 
-# Merge and update: wait for the fork's release built on the original PdfCraft's new version.
+# The merge: wait for the fork's release built on the original PdfCraft's new version.
 AWAIT=(PDFCRAFT_AWAIT_BASE=0.12.0 PDFCRAFT_AWAIT_POLL=0 PDFCRAFT_AWAIT_SECS=20)
 fresh
 check "waits until the fork's release is built on the merged version" run await ok "$T/apps" "${AWAIT[@]}" \
@@ -272,7 +272,7 @@ fresh
 sleep 30 &
 waiting=$!
 ln -sfn "$waiting" "$LOCK"
-check "a second Merge and update while one waits does nothing" run await-twice ok "$T/apps" "${AWAIT[@]}" \
+check "a second merge while one waits does nothing" run await-twice ok "$T/apps" "${AWAIT[@]}" \
   STUB_LATEST_SEQ="v0.12.0-p1"
 check "  asking GitHub nothing" bash -c "! grep -q '^curl' '$T/log'"
 check "  and keeping the old copy" app_says "$T/apps" old
@@ -287,7 +287,7 @@ check "a lock left by an installer that died is taken over" run await-stale ok "
 check "  and the release installed" app_says "$T/apps" merged
 check "  and its lock released" test ! -e "$LOCK"
 
-# Merge and update always asks, also when PdfCraft isn't running (hours may have passed).
+# The merge always asks, also when PdfCraft isn't running (hours may have passed).
 fresh
 check "asks even when PdfCraft isn't running, and Later installs nothing" run await-closed-later ok "$T/apps" \
   "${AWAIT[@]}" STUB_LATEST_SEQ="v0.12.0-p1" STUB_DIALOG="button returned:Later" PDFCRAFT_NO_OPEN=0
@@ -300,12 +300,12 @@ check "  Install now installs it and opens it" run await-closed-now ok "$T/apps"
 check "  the merged release is in place" app_says "$T/apps" merged
 check "  and opened" grep -q "^open $T/apps/PdfCraft.app\$" "$T/log"
 
-# Install and relaunch while Merge and update's installer holds the lock: it waits its turn.
+# Update and Restart while the merge's installer holds the lock: it waits its turn.
 fresh
 sleep 3 &
 holder=$!
 ln -sfn "$holder" "$LOCK"
-check "Install and relaunch waits for the installer holding the lock" run relaunch-waits ok "$T/apps" \
+check "Update and Restart waits for the installer holding the lock" run relaunch-waits ok "$T/apps" \
   PDFCRAFT_WAIT_PID=999999999 PDFCRAFT_WAIT_SECS=20
 check "  then installs" app_says "$T/apps" new
 wait "$holder" 2>/dev/null || true
@@ -328,12 +328,12 @@ check "the installed release is not installed again" run already ok "$T/apps" PD
 check "  nothing is copied" app_says "$T/apps" current
 check "  and PdfCraft is reopened" grep -q "^open $T/apps/PdfCraft.app\$" "$T/log"
 rm -rf "$T/apps" && mkdir -p "$T/apps" && mkapp "$T/apps" current 0.12.0-p1
-check "Merge and update doesn't ask about a release already installed" run await-already ok "$T/apps" \
+check "the merge doesn't ask about a release already installed" run await-already ok "$T/apps" \
   "${AWAIT[@]}" STUB_LATEST_SEQ="v0.12.0-p1" STUB_DIALOG="button returned:Install now, gave up:false"
 check "  asking nothing" bash -c "! grep -q 'display dialog' '$T/log'"
 check "  and copying nothing" app_says "$T/apps" current
 
-# Install now gives PdfCraft as long as Install and relaunch does to quit, not a fixed minute.
+# Install now gives PdfCraft as long as Update and Restart does to quit, not a fixed minute.
 fresh
 touch "$T/running"
 check "Install now waits for a slow quit (a Save panel)" run await-slow-quit ok "$T/apps" "${AWAIT[@]}" \
