@@ -5,7 +5,7 @@
     {
       "rule": "flat-dir",
       "path": "packaging/macos",
-      "measure": 15,
+      "measure": 14,
       "reason": "upstream storytold/pdfcraft's layout (v0.23.0 merge); the fork does not restructure upstream's files"
     },
     {

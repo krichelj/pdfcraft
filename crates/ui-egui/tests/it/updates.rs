@@ -47,7 +47,7 @@ fn settle(h: &mut Harness<'static, PdfCraftApp>) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         h.run_steps(2);
-        if h.query_by_label_contains("Checking for a newer version").is_none() {
+        if h.query_by_label_contains("Checking for updates").is_none() {
             break;
         }
         assert!(std::time::Instant::now() < deadline, "timed out waiting for the update check");
@@ -84,10 +84,12 @@ fn a_newer_release_is_offered_for_download() {
     h.execute("help.check_updates");
     settle(&mut h);
     h.get_by_label_contains("PdfCraft 99.0.0 is available");
+    h.get_by_label_contains("Cannot auto-update this installation type");
+    h.get_by_label("Release Notes");
     h.get_by_label("Download");
-    h.get_by_label("Later").click();
+    h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert!(h.query_by_label_contains("is available").is_none(), "Later closes the dialog");
+    assert!(h.query_by_label_contains("is available").is_none(), "Escape closes the dialog");
 }
 
 #[test]
@@ -95,13 +97,15 @@ fn an_up_to_date_or_failed_check_says_so() {
     let mut h = harness(Ok(concat!("v", env!("CARGO_PKG_VERSION"))));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label_contains("is up to date");
+    h.get_by_label_contains("is the newest version");
     assert!(h.query_by_label("Download").is_none());
 
     let mut h = harness(Err("couldn't reach GitHub"));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label_contains("Couldn't check for updates: couldn't reach GitHub");
+    h.get_by_label_contains("The update check failed");
+    h.get_by_label_contains("couldn't reach GitHub");
+    h.get_by_label("Check Again");
 }
 
 #[test]
@@ -202,7 +206,12 @@ fn turning_the_check_at_start_on_waits_for_the_next_start() {
 
 #[test]
 fn preferences_turn_the_check_at_start_off() {
-    let (mut h, _calls) = started_with(r#"{"update_check_at_start": true}"#);
+    let (mut h, calls) = started_with(r#"{"update_check_at_start": true}"#);
+    // The check at start offers the release in a dialog over the app: answer it first.
+    run_until_asked(&mut h, &calls, std::time::Duration::from_secs(30));
+    until_shown(&mut h, "PdfCraft 99.0.0 is available");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     h.execute("app.preferences");
     h.run_steps(3);
     h.get_by_label("Check for updates when PdfCraft starts").click();
@@ -248,6 +257,17 @@ fn closing(h: &Harness<'static, PdfCraftApp>) -> bool {
     h.output().viewport_output.values().any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::Close)))
 }
 
+/// Run the frames that carry a click to its answer (the dialog host hands the answer over on
+/// the frame after the click), and say whether any of them asked the window to close.
+fn answered(h: &mut Harness<'static, PdfCraftApp>) -> bool {
+    let mut closed = false;
+    for _ in 0..4 {
+        h.step();
+        closed |= closing(h);
+    }
+    closed
+}
+
 #[test]
 fn a_newer_release_is_installed_and_the_app_quits_to_relaunch() {
     let (install, asked) = installer(Ok(()));
@@ -256,14 +276,11 @@ fn a_newer_release_is_installed_and_the_app_quits_to_relaunch() {
     settle(&mut h);
     h.get_by_label_contains("PdfCraft 99.0.0 is available");
     assert!(h.query_by_label("Download").is_none(), "an installable update isn't sent to the browser");
-    h.get_by_label_contains("Install and relaunch downloads the new version, checks it, and reopens PdfCraft");
-    h.get_by_label_contains("Nothing is downloaded or installed until you choose Install and relaunch");
-    assert!(h.query_by_label_contains("from its release page").is_none(), "no stale download advice");
-    assert!(h.query_by_label_contains("installed automatically").is_none());
-    h.get_by_label("Install and relaunch").click();
-    h.step();
+    assert!(h.query_by_label_contains("Cannot auto-update").is_none(), "this copy installs it itself");
+    h.get_by_label("Update and Restart").click();
+    let closed = answered(&mut h);
     assert_eq!(*asked.lock().unwrap(), [Install::Release("v99.0.0".into())], "the installer gets the release tag");
-    assert!(closing(&h), "then the app quits, asking about unsaved work like the close button");
+    assert!(closed, "then the app quits, asking about unsaved work like the close button");
     h.run_steps(2);
     assert!(h.query_by_label_contains("is available").is_none(), "and the dialog is gone");
 }
@@ -274,21 +291,21 @@ fn an_installer_that_cannot_start_says_why_and_the_app_stays() {
     let mut h = harness_with(Ok("v99.0.0"), Some(install));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label("Install and relaunch").click();
-    h.step();
+    h.get_by_label("Update and Restart").click();
+    let closed = answered(&mut h);
     assert_eq!(asked.lock().unwrap().len(), 1);
-    assert!(!closing(&h), "nothing to relaunch into: the app keeps running");
+    assert!(!closed, "nothing to relaunch into: the app keeps running");
     h.run_steps(2);
     h.get_by_label_contains("Couldn't start the update: couldn't open the log");
-    h.get_by_label("Later").click();
-    h.run_steps(2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     assert!(h.query_by_label_contains("is available").is_none());
 }
 
 #[test]
 fn no_second_installer_is_offered_while_one_runs() {
-    // Merge and update's installer is waiting for its release (it holds the installers' lock):
-    // the fork's release appearing must not start Install and relaunch beside it.
+    // the merge's installer is waiting for its release (it holds the installers' lock):
+    // the fork's release appearing must not start Update and Restart beside it.
     let (install, asked) = installer(Ok(()));
     let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
@@ -301,15 +318,18 @@ fn no_second_installer_is_offered_while_one_runs() {
     });
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label_contains("PdfCraft 99.0.0 is available");
     h.get_by_label_contains("Another update is already in progress or waiting for its release");
-    assert!(h.query_by_label("Install and relaunch").is_none(), "no second installer");
+    // The button waits for the running installer: a click on it starts nothing.
+    h.get_by_label("Update and Restart").click();
+    h.run_steps(4);
     assert!(asked.lock().unwrap().is_empty());
     // Once nothing runs, the next check offers the install again.
     h.state_mut().installer_busy = Some(Arc::new(|| false));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label("Install and relaunch");
+    h.get_by_label("Update and Restart").click();
+    h.run_steps(4);
+    assert_eq!(asked.lock().unwrap().len(), 1, "now it starts");
 }
 
 #[test]
@@ -318,8 +338,8 @@ fn an_up_to_date_app_offers_nothing_to_install() {
     let mut h = harness_with(Ok(concat!("v", env!("CARGO_PKG_VERSION"))), Some(install));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label_contains("is up to date");
-    assert!(h.query_by_label("Install and relaunch").is_none());
+    h.get_by_label_contains("is the newest version");
+    assert!(h.query_by_label("Update and Restart").is_none());
     assert!(asked.lock().unwrap().is_empty());
 }
 
@@ -354,7 +374,7 @@ fn the_launch_check_is_silent_unless_a_newer_release_exists() {
         });
         until_asked(&mut h, &calls, 1);
         assert_eq!(h.query_by_label_contains("is available").is_some(), shown, "newer: {shown}");
-        assert!(h.query_by_label_contains("is up to date").is_none(), "an up-to-date app says nothing at launch");
+        assert!(h.query_by_label_contains("is the newest version").is_none(), "an up-to-date app says nothing at launch");
     }
     // A failed launch check says nothing either.
     let mut h = harness(Err("couldn't reach GitHub"));
@@ -362,7 +382,7 @@ fn the_launch_check_is_silent_unless_a_newer_release_exists() {
     h.run_steps(20);
     std::thread::sleep(std::time::Duration::from_millis(50));
     h.run_steps(4);
-    assert!(h.query_by_label_contains("Couldn't check for updates").is_none());
+    assert!(h.query_by_label_contains("The update check failed").is_none());
 }
 
 /// A trigger stand-in: counts the times it was asked and answers `answer`.
@@ -408,19 +428,24 @@ fn a_newer_original_pdfcraft_is_merged_into_the_fork_never_installed() {
     let mut h = upstream_ahead(Some(install), Some(sync));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label_contains("The original PdfCraft 99.0.0 is available");
-    h.get_by_label_contains("Merge and update merges it into your fork");
-    h.get_by_label_contains("Nothing is merged or installed until you choose Merge and update");
+    h.get_by_label_contains("PdfCraft 99.0.0 is available");
+    h.get_by_label_contains("This is the original PdfCraft's version. Updating merges it into your fork");
     // The original's build is never offered: installing it would drop the fork's changes.
-    assert!(h.query_by_label("Install and relaunch").is_none());
     assert!(h.query_by_label("Download").is_none());
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0, "nothing starts before the click");
     let shots = std::env::var("PDFCRAFT_UPDATE_SHOTS").ok();
     if let Some(dir) = &shots {
         h.render().unwrap().save(std::path::Path::new(dir).join("merge-offered.png")).unwrap();
     }
-    h.get_by_label("Merge and update").click();
-    until_shown(&mut h, "Merging PdfCraft 99.0.0 into your fork");
+    h.get_by_label("Update and Restart").click();
+    until_shown(&mut h, "Installing");
+    // The workflow is started on its own thread; the installer follows once it has answered.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while asked.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "timed out waiting for the merge to start");
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "the Sync upstream workflow is started once");
     assert_eq!(*asked.lock().unwrap(), [Install::AfterMerge("v99.0.0".into())], "then the installer waits for its release");
     h.run_steps(3);
@@ -428,11 +453,10 @@ fn a_newer_original_pdfcraft_is_merged_into_the_fork_never_installed() {
         h.render().unwrap().save(std::path::Path::new(dir).join("merge-started.png")).unwrap();
     }
     assert!(!closing(&h), "the app keeps running while the fork's release is made");
-    assert!(h.query_by_label("Merge and update").is_none(), "not offered twice");
-    assert!(h.query_by_label_contains("Nothing is").is_none(), "no note about what happens before choosing");
-    h.query_all_by_label("Close").next().unwrap().click();
-    h.run_steps(2);
-    assert!(h.query_by_label_contains("The original PdfCraft").is_none());
+    assert!(h.query_by_label("Update and Restart").is_none(), "not offered twice");
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Installing").is_none());
 }
 
 #[test]
@@ -442,21 +466,16 @@ fn a_merge_that_cannot_start_here_offers_the_workflow_page_and_still_waits() {
     let mut h = upstream_ahead(Some(install), Some(sync));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label("Merge and update").click();
+    h.get_by_label("Update and Restart").click();
     until_shown(&mut h, "Couldn't start the merge: the GitHub CLI (gh) isn't installed");
+    h.get_by_label_contains(SYNC_WORKFLOW_PAGE);
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     // The daily sync makes the same release: the installer waits for it anyway.
     assert_eq!(*asked.lock().unwrap(), [Install::AfterMerge("v99.0.0".into())]);
     assert!(!closing(&h));
-    h.get_by_label("Open the workflow page").click();
-    // The frame that drains the app's pending links asks the platform to open the page.
-    let mut opened = false;
-    for _ in 0..4 {
-        h.step();
-        opened |= h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(u) if u.url == SYNC_WORKFLOW_PAGE));
-    }
-    assert!(opened, "the workflow page opens");
-    assert!(h.query_by_label_contains("Couldn't start the merge").is_none(), "and the dialog closes");
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Couldn't start the merge").is_none(), "OK closes the dialog");
 }
 
 #[test]
@@ -466,9 +485,8 @@ fn a_waiting_installer_that_cannot_start_says_why() {
     let mut h = upstream_ahead(Some(install), Some(sync));
     h.execute("help.check_updates");
     settle(&mut h);
-    h.get_by_label("Merge and update").click();
-    until_shown(&mut h, "Merging PdfCraft 99.0.0 into your fork");
-    h.get_by_label_contains("Couldn't start the update: couldn't open the log");
+    h.get_by_label("Update and Restart").click();
+    until_shown(&mut h, "Couldn't start the update: couldn't open the log");
 }
 
 #[test]
@@ -476,6 +494,7 @@ fn the_launch_check_opens_the_dialog_when_the_original_is_ahead() {
     let (sync, calls) = trigger(Ok(()));
     let mut h = upstream_ahead(None, Some(sync));
     h.state_mut().check_for_updates_quietly();
-    until_shown(&mut h, "The original PdfCraft 99.0.0 is available");
+    until_shown(&mut h, "PdfCraft 99.0.0 is available");
+    h.get_by_label("Update and Restart");
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0, "asking is not merging");
 }
