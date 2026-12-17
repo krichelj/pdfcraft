@@ -553,7 +553,7 @@ check "  and its record passes" notes_ok bump "9.9.0-p1"
 if [ -n "$catalogs" ]; then
 check "catalog hash conflict: merged" ok cat
 check "  with upstream's string" grep -q "An upstream string" "$T/s-cat/crates/ui-egui/src/i18n/ja.tsv"
-check "  and the fork's strings" grep -q "Install and relaunch" "$T/s-cat/crates/ui-egui/src/i18n/ja.tsv"
+check "  and the fork's strings" grep -q "Couldn't start the update" "$T/s-cat/crates/ui-egui/src/i18n/ja.tsv"
 check "  and every hash right" assets_ok cat
 fi
 check "deny.toml conflict: merged" ok deny

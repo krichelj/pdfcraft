@@ -63,7 +63,7 @@ reason = "Upstream's docs folder; the fork's own docs live in docs/fork, which f
 [[exempt]]
 rule = "mixed-dir"
 path = "packaging/macos"
-reason = "Upstream's macOS packaging scripts and the fork's updater helpers beside them, as upstream lays them out."
+reason = "Upstream's macOS packaging scripts and the fork's installer beside them, as upstream lays them out."
 
 [[exempt]]
 rule = "mixed-dir"
